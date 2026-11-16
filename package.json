@@ -18,14 +18,13 @@
     "format": "pnpm format:ui && pnpm format:rs",
     "format:ui": "oxfmt src/ e2e/",
     "format:rs": "cargo fmt --manifest-path src-tauri/Cargo.toml",
-    "format:check": "oxfmt src/ e2e/ --check && cargo fmt --manifest-path src-tauri/Cargo.toml --check",
     "test": "pnpm test:ui && pnpm test:rs",
     "test:rs": "cargo test --quiet --manifest-path src-tauri/Cargo.toml",
     "test:ui": "vitest run --reporter=dot",
     "e2e": "playwright test --config e2e/playwright.config.ts",
     "lint": "oxlint src e2e",
     "lint:e2e-locators": "node scripts/check-e2e-locators.mjs",
-    "quick": "pnpm format:check && pnpm lint && pnpm lint:e2e-locators && pnpm typecheck && pnpm check:rs && pnpm test:compile",
+    "quick": "pnpm format && pnpm lint && pnpm lint:e2e-locators && pnpm typecheck && pnpm check:rs && pnpm test:compile",
     "check": "pnpm format && pnpm build:rs && pnpm gen:bindings && pnpm lint && pnpm lint:e2e-locators && pnpm typecheck && pnpm test && pnpm build"
   },
   "dependencies": {
