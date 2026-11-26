@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /**
- * 备忘录 Markdown 阅读视图：渲染 + 引用点击。
- * 图像用原图 URL（由页面按 resolved 引用映射给出）；已删目标由渲染层输出置灰文本。
+ * 备忘录 Markdown 阅读视图：渲染 + 引用右上「打开详情」按钮。
+ * 图像 / 提示词正文不跳转；已删目标由渲染层输出置灰文本。
  */
 import { computed } from "vue";
 import {
@@ -29,19 +29,14 @@ const html = computed(() =>
 function onClick(event: MouseEvent) {
   const target = event.target as HTMLElement | null;
   if (!target) return;
-  const imageEl = target.closest<HTMLElement>("[data-memo-image]");
-  if (imageEl) {
-    const ref = props.images[imageEl.dataset.memoImage ?? ""];
-    if (!ref || ref.is_deleted) emit("missing", "图像已删除");
-    else emit("open-image", ref.id);
+  const imageButton = target.closest<HTMLElement>("[data-memo-open-image]");
+  if (imageButton) {
+    emit("open-image", imageButton.dataset.memoOpenImage ?? "");
     return;
   }
-  const promptEl = target.closest<HTMLElement>("[data-memo-prompt]");
-  if (promptEl) {
-    event.preventDefault();
-    const ref = props.prompts[promptEl.dataset.memoPrompt ?? ""];
-    if (!ref || ref.is_deleted) emit("missing", "提示词已在回收站");
-    else emit("open-prompt", ref.id);
+  const promptButton = target.closest<HTMLElement>("[data-memo-open-prompt]");
+  if (promptButton) {
+    emit("open-prompt", promptButton.dataset.memoOpenPrompt ?? "");
     return;
   }
   // 外部链接不在应用内导航
@@ -189,22 +184,68 @@ function onClick(event: MouseEvent) {
   color: #bfdbfe;
 }
 
+.memo-md :deep(figure.memo-image-card) {
+  display: inline-block;
+  position: relative;
+  inline-size: fit-content;
+  max-inline-size: 100%;
+  margin: 0.5em;
+  vertical-align: top;
+}
+
 .memo-md :deep(img.memo-image) {
   display: block;
   max-width: 100%;
   max-height: 420px;
   height: auto;
-  margin: 1em 0;
   border: 1px solid #374151;
   border-radius: 8px;
   background: rgb(15 23 42 / 0.6);
   object-fit: contain;
-  cursor: zoom-in;
   transition: transform 160ms ease;
 }
 
 .memo-md :deep(img.memo-image:hover) {
   transform: scale(1.01);
+}
+
+.memo-md :deep(.memo-ref-open) {
+  position: absolute;
+  top: 0.5rem;
+  right: 0.5rem;
+  z-index: 1;
+  inline-size: 1.75rem;
+  block-size: 1.75rem;
+  border: 1px solid rgb(255 255 255 / 0.2);
+  border-radius: 9999px;
+  background: rgb(0 0 0 / 0.55);
+  color: #fff;
+  font-size: 0.875rem;
+  box-shadow: 0 4px 12px rgb(0 0 0 / 0.3);
+  opacity: 0;
+  pointer-events: none;
+  transition:
+    background-color 120ms ease,
+    opacity 120ms ease;
+}
+
+.memo-md :deep(figure.memo-image-card:hover .memo-ref-open),
+.memo-md :deep(.memo-prompt-card:hover .memo-ref-open),
+.memo-md :deep(figure.memo-image-card:focus-within .memo-ref-open),
+.memo-md :deep(.memo-prompt-card:focus-within .memo-ref-open),
+.memo-md :deep(.memo-ref-open:focus-visible) {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.memo-md :deep(.memo-ref-open:hover),
+.memo-md :deep(.memo-ref-open:focus-visible) {
+  background: rgb(0 0 0 / 0.75);
+}
+
+.memo-md :deep(.memo-ref-open:focus-visible) {
+  outline: 2px solid #60a5fa;
+  outline-offset: 2px;
 }
 
 .memo-md :deep(.memo-prompt-card) {
@@ -232,26 +273,16 @@ function onClick(event: MouseEvent) {
 
 .memo-md :deep(.memo-prompt-card h4) {
   margin: 0 0 0.35em;
+  padding-inline-end: 2rem;
   font-size: 1em;
   font-weight: 600;
   color: #f3f4f6;
 }
 
-.memo-md :deep(.memo-prompt-card__link) {
-  position: relative;
-  color: #93c5fd;
-  text-decoration: none;
-}
-
-.memo-md :deep(.memo-prompt-card__link::after) {
-  content: "";
-  position: absolute;
-  inset: 0;
-}
-
 .memo-md :deep(.memo-prompt-card p) {
   display: -webkit-box;
   margin: 0;
+  padding-inline-end: 2rem;
   overflow: hidden;
   color: #cbd5e1;
   white-space: pre-wrap;
@@ -271,7 +302,8 @@ function onClick(event: MouseEvent) {
 
 @media (prefers-reduced-motion: reduce) {
   .memo-md :deep(img.memo-image),
-  .memo-md :deep(.memo-prompt-card) {
+  .memo-md :deep(.memo-prompt-card),
+  .memo-md :deep(.memo-ref-open) {
     transition: none;
   }
 

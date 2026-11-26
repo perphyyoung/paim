@@ -62,12 +62,12 @@ test("新建备忘录并引用图像与提示词", async ({ page, app }) => {
   ).toBeVisible();
   e2eLog.info("[step] 备忘录已自动保存（含两类引用）");
 
-  await expect(page.getByRole("img", { name: fileName, exact: true })).toBeVisible();
+  const savedImage = page.getByRole("img", { name: fileName, exact: true });
+  await expect(savedImage).toBeVisible();
   const promptCard = page.getByRole("article").filter({ hasText: promptContent });
   await expect(promptCard).toBeVisible();
   await expect(promptCard).toContainText(promptContent);
-  const promptLink = page.getByRole("link", { name: promptId, exact: true });
-  await expect(promptLink).toBeVisible();
+  await expect(page.getByRole("link", { name: promptId, exact: true })).toHaveCount(0);
 
   const memoIds = await invokeCommand<string[]>(page, "list_memo_ids", {
     query: {
@@ -86,12 +86,38 @@ test("新建备忘录并引用图像与提示词", async ({ page, app }) => {
   expect(detail.images.map((item) => item.source_id)).toContain(imageId);
   expect(detail.prompts.map((item) => item.source_id)).toContain(promptId);
 
-  await page.getByRole("img", { name: fileName, exact: true }).click();
+  await savedImage.click();
+  await expect(page.getByRole("dialog", { name: "图像详情" })).toHaveCount(0);
+
+  await promptCard.getByText(promptContent, { exact: true }).click();
+  await expect(page.getByRole("dialog", { name: "提示词详情" })).toHaveCount(0);
+
+  const imageOpen = page.getByRole("button", {
+    name: `在图像详情页打开：${fileName}`,
+    exact: true,
+  });
+  await expect(imageOpen).toHaveCSS("opacity", "0");
+  await savedImage.hover();
+  await expect(imageOpen).toHaveCSS("opacity", "1");
+  const imageBox = await savedImage.boundingBox();
+  const imageOpenBox = await imageOpen.boundingBox();
+  expect(imageBox).not.toBeNull();
+  expect(imageOpenBox).not.toBeNull();
+  expect(imageOpenBox!.x).toBeGreaterThan(imageBox!.x + imageBox!.width - 64);
+  expect(imageOpenBox!.y).toBeLessThan(imageBox!.y + 64);
+  await imageOpen.click();
   const imageDetail = page.getByRole("dialog", { name: "图像详情" });
   await expect(imageDetail).toBeVisible();
   await closeDetail(imageDetail);
 
-  await promptCard.click();
+  const promptOpen = page.getByRole("button", {
+    name: `在提示词详情页打开：${promptId}`,
+    exact: true,
+  });
+  await expect(promptOpen).toHaveCSS("opacity", "0");
+  await promptCard.hover();
+  await expect(promptOpen).toHaveCSS("opacity", "1");
+  await promptOpen.click();
   const promptDetail = page.getByRole("dialog", { name: "提示词详情" });
   await expect(promptDetail).toBeVisible();
   await closeDetail(promptDetail);

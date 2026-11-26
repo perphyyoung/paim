@@ -354,6 +354,6 @@ showToast(message, type?, duration?); // type 默认 "info"；duration 缺省按
   - 分栏：左右两栏等宽、各自滚动，用 `gap-4` 分隔。
   - 预览：滚动容器填满可用空间，预览卡片 `min-h-full w-full`，不设最大宽度。
 - 底部状态栏在正文滚动区外，`h-8 border-t px-8`；只显示保存状态或错误，不随正文滚动。
-- 图像引用用卡片式原图，提示词引用用 `<article>` 卡片（标题 link + 正文），缺失目标用虚线 chip；两者都保持沉默，不加 caption。
+- 图像引用用 `figure.memo-image-card`：`display: inline-block`、`inline-size: fit-content`、`max-inline-size: 100%`，卡片贴着单图，为后续并列图像留空间；提示词引用用 `<article>` 卡片（标题 + 正文）。两者的跳转入口是各自右上独立图标按钮，默认 `opacity: 0`，hover / `focus-within` 才显示；正文不跳转，缺失目标用虚线 chip；不加 caption。
 - 列表行 hover / 选中 / 焦点反馈保持一致；选中态同时用底色、左侧 2px 蓝条和 `aria-current`，不只靠颜色。
 - 交互过渡控制在 120ms；`prefers-reduced-motion: reduce` 下取消缩放与位移。

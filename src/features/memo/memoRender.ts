@@ -51,6 +51,12 @@ function escapeHtml(text: string): string {
   });
 }
 
+function openDetailButton(kind: "image" | "prompt", id: string, name: string): string {
+  const label = kind === "image" ? "在图像详情页打开" : "在提示词详情页打开";
+  const attr = kind === "image" ? "data-memo-open-image" : "data-memo-open-prompt";
+  return `<button type="button" class="memo-ref-open icon-open-detail" ${attr}="${escapeHtml(id)}" aria-label="${label}：${escapeHtml(name)}" title="${label}"></button>`;
+}
+
 const REF_RE = /^\[\[paim:(image|prompt):([A-Za-z0-9_]+)\]\]/;
 
 // 必须在 text 之前识别，否则 `[[...]]` 会被普通文本规则吃掉。
@@ -73,19 +79,19 @@ md.renderer.rules.paim_ref = (tokens, idx, options, env) => {
   if (meta.kind === "image") {
     const ref = refEnv.images[meta.id];
     if (!ref || ref.is_deleted) return '<span class="memo-missing">图像已删除</span>';
-    return `<img src="${escapeHtml(ref.src)}" alt="${escapeHtml(ref.file_name)}" data-memo-image="${escapeHtml(meta.id)}" class="memo-image" loading="lazy" decoding="async">`;
+    return `<figure class="memo-image-card"><img src="${escapeHtml(ref.src)}" alt="${escapeHtml(ref.file_name)}" class="memo-image" loading="lazy" decoding="async">${openDetailButton("image", meta.id, ref.file_name)}</figure>`;
   }
   const ref = refEnv.prompts[meta.id];
   if (!ref || ref.is_deleted) return '<span class="memo-missing">提示词已删除</span>';
   const label = ref.title.trim() || "提示词";
   const content = ref.content.trim() || "（空）";
-  return `<article class="memo-prompt-card" data-memo-prompt="${escapeHtml(meta.id)}"><h4><a href="#" class="memo-prompt-card__link">${escapeHtml(label)}</a></h4><p>${escapeHtml(content)}</p></article>`;
+  return `<article class="memo-prompt-card"><h4>${escapeHtml(label)}</h4><p>${escapeHtml(content)}</p>${openDetailButton("prompt", meta.id, label)}</article>`;
 };
 
 /** 渲染并清洗。调用方把结果交给 `v-html`。 */
 export function renderMemoMarkdown(content: string, env: MemoRenderEnv): string {
   const html = md.render(content, env as unknown as Record<string, unknown>);
   return DOMPurify.sanitize(html, {
-    ADD_ATTR: ["data-memo-image", "data-memo-prompt", "loading", "decoding"],
+    ADD_ATTR: ["data-memo-open-image", "data-memo-open-prompt", "loading", "decoding"],
   });
 }
