@@ -1,10 +1,12 @@
 import { describe, expect, it } from "vitest";
 import {
   buildImageSnippet,
+  buildMemoRefBlock,
   buildPromptSnippet,
   extractMemoRefs,
   insertAtCursor,
   memoDisplayTitle,
+  type MemoPickerItem,
 } from "./memoMarkdown";
 
 describe("extractMemoRefs", () => {
@@ -35,6 +37,27 @@ describe("builder", () => {
   it("图像与提示词使用同形占位符", () => {
     expect(buildImageSnippet("img_1")).toBe("[[paim:image:img_1]]");
     expect(buildPromptSnippet("pmt_1")).toBe("[[paim:prompt:pmt_1]]");
+  });
+});
+
+describe("buildMemoRefBlock", () => {
+  const image = (id: string): MemoPickerItem => ({ kind: "image", id });
+  const prompt = (id: string): MemoPickerItem => ({ kind: "prompt", id });
+
+  it("连续图像放同一段并用空格分隔", () => {
+    expect(buildMemoRefBlock([image("img_1"), image("img_2"), image("img_3")])).toBe(
+      "\n\n[[paim:image:img_1]] [[paim:image:img_2]] [[paim:image:img_3]]\n\n",
+    );
+  });
+
+  it("提示词独立成段，图像段不夹提示词", () => {
+    expect(buildMemoRefBlock([image("img_1"), prompt("pmt_1"), image("img_2")])).toBe(
+      "\n\n[[paim:image:img_1]]\n\n[[paim:prompt:pmt_1]]\n\n[[paim:image:img_2]]\n\n",
+    );
+  });
+
+  it("空数组返回空块", () => {
+    expect(buildMemoRefBlock([])).toBe("");
   });
 });
 

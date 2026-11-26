@@ -52,7 +52,7 @@
 - MVP 代码已完成：三表 + redirect、memo_service / commands、MemoPage、Markdown 渲染、引用选择器、回收站 / 收藏 / 批量选择。
 - 首屏自动打开第一篇；默认左右对照，可切源码 / 分栏 / 预览；<700px 回退单栏。
 - 操作栏：源码 / 分栏 / 预览 / 添加引用 / 收藏 / 删除统一在 header 右上角；自动保存状态栏固定在正文下方，不随正文滚动。
-- 草稿预览：选择器带回 file_name / relative_path / title / content，保存前即可渲染新插入的图像 / 提示词卡片；正文不跳转，右上图标打开详情。
+- 草稿预览：选择器带回 file_name / relative_path / title / content，保存前即可渲染新插入的图像 / 提示词卡片；连续图像空格分隔并排、容器不足自动换行；正文不跳转，右上图标打开详情。
 - 文档：README 只写怎么用；术语在通用语言、结构在项目架构、设计在 docs/design、决策在 docs/开发经验、踩坑在 docs/lessons、变更在 CHANGE。
 - 测试：Rust `memo_service` 8 条；前端 `memoMarkdown` 纯逻辑；e2e 35 / 36 / 37 通过。
 - 后续（P1）：实体侧「引用到备忘录」/ 反查、批量删除、引用排序、并排图、笔记标签、全文检索、统计列。

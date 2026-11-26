@@ -21,8 +21,7 @@ import { useToast } from "@/components/useToast";
 import MemoMarkdownView from "@/features/memo/components/MemoMarkdownView.vue";
 import MemoReferencePicker from "@/features/memo/components/MemoReferencePicker.vue";
 import {
-  buildImageSnippet,
-  buildPromptSnippet,
+  buildMemoRefBlock,
   insertAtCursor,
   memoDisplayTitle,
   type MemoPickerItem,
@@ -434,10 +433,7 @@ async function openPicker() {
 async function onPickerConfirm(picked: MemoPickerItem[]) {
   pickerOpen.value = false;
   if (picked.length === 0) return;
-  const snippets = picked.map((item) =>
-    item.kind === "image" ? buildImageSnippet(item.id) : buildPromptSnippet(item.id),
-  );
-  const block = `\n\n${snippets.join("\n\n")}\n\n`;
+  const block = buildMemoRefBlock(picked);
   const result = insertAtCursor(draftContent.value, block, pickerCaret);
   draftContent.value = result.text;
   for (const item of picked) {

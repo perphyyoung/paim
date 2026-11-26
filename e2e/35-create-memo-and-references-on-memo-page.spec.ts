@@ -11,7 +11,7 @@ import {
   gotoMemosPage,
   invokeCommand,
   test,
-  uploadImageWithPrompt,
+  uploadImagesWithPrompt,
 } from "./e2e-helpers";
 import { e2eLog } from "./e2e-logger";
 
@@ -23,14 +23,16 @@ interface MemoDetailForAssert {
 
 test("新建备忘录并引用图像与提示词", async ({ page, app }) => {
   const promptContent = `e2e 备忘录引用提示词 ${Date.now()}`;
-  const { imageId, promptContent: createdPrompt } = await uploadImageWithPrompt(
+  const imagePaths = app.mockImagePaths.slice(0, 2);
+  const fileNames = imagePaths.map((p) => path.basename(p));
+  const { imageIds, promptContent: createdPrompt } = await uploadImagesWithPrompt(
     page,
     promptContent,
-    app.mockImagePath,
+    imagePaths,
   );
+  expect(imageIds, "应上传两张图像").toHaveLength(2);
   const promptId = await findPromptIdByContent(page, createdPrompt);
-  const fileName = path.basename(app.mockImagePath);
-  e2eLog.info(`[step] 已准备图像 ${imageId} / 提示词 ${promptId}`);
+  e2eLog.info(`[step] 已准备两张图像 ${imageIds.join(" / ")} / 提示词 ${promptId}`);
 
   await gotoMemosPage(page);
   const title = `e2e 备忘录 ${Date.now()}`;
@@ -41,29 +43,43 @@ test("新建备忘录并引用图像与提示词", async ({ page, app }) => {
   const picker = page.getByRole("dialog", { name: "选择引用" });
   await expect(picker).toBeVisible();
 
-  await picker.getByRole("button", { name: `选择图像 ${fileName}`, exact: true }).click();
+  for (const fileName of fileNames) {
+    await picker.getByRole("button", { name: `选择图像 ${fileName}`, exact: true }).click();
+  }
   await picker.getByRole("button", { name: "提示词", exact: true }).click();
   await picker.getByRole("button", { name: `选择提示词 ${promptId}`, exact: true }).click();
   await picker.getByRole("button", { name: "插入引用", exact: true }).click();
   await expect(picker).toBeHidden();
 
-  // 保存前的分栏预览必须把刚插入的图解析成可加载的原图（alt + asset src + 真实解码）。
-  const previewImage = page
-    .getByRole("region", { name: "Markdown 预览" })
-    .getByRole("img", { name: fileName, exact: true });
-  await expect(previewImage).toBeVisible();
-  await expect(previewImage).toHaveAttribute("src", /asset\.localhost/);
-  await expect
-    .poll(() => previewImage.evaluate((el) => (el as HTMLImageElement).naturalWidth))
-    .toBe(2);
+  // 保存前的分栏预览必须把两张新图解析成可加载原图，并在同一行并排。
+  const previewRegion = page.getByRole("region", { name: "Markdown 预览" });
+  const previewImages = fileNames.map((fileName) =>
+    previewRegion.getByRole("img", { name: fileName, exact: true }),
+  );
+  for (const previewImage of previewImages) {
+    await expect(previewImage).toBeVisible();
+    await expect(previewImage).toHaveAttribute("src", /asset\.localhost/);
+    await expect
+      .poll(() => previewImage.evaluate((el) => (el as HTMLImageElement).naturalWidth))
+      .toBe(2);
+  }
+  const [firstPreviewBox, secondPreviewBox] = await Promise.all(
+    previewImages.map((previewImage) => previewImage.boundingBox()),
+  );
+  expect(firstPreviewBox).not.toBeNull();
+  expect(secondPreviewBox).not.toBeNull();
+  expect(Math.abs(firstPreviewBox!.y - secondPreviewBox!.y)).toBeLessThan(8);
+  expect(secondPreviewBox!.x).toBeGreaterThan(firstPreviewBox!.x + firstPreviewBox!.width);
 
   await expect(
     page.getByRole("status", { name: "自动保存状态" }).getByText("已保存", { exact: true }),
   ).toBeVisible();
   e2eLog.info("[step] 备忘录已自动保存（含两类引用）");
 
-  const savedImage = page.getByRole("img", { name: fileName, exact: true });
-  await expect(savedImage).toBeVisible();
+  const savedImages = fileNames.map((fileName) =>
+    page.getByRole("img", { name: fileName, exact: true }),
+  );
+  for (const savedImage of savedImages) await expect(savedImage).toBeVisible();
   const promptCard = page.getByRole("article").filter({ hasText: promptContent });
   await expect(promptCard).toBeVisible();
   await expect(promptCard).toContainText(promptContent);
@@ -81,25 +97,30 @@ test("新建备忘录并引用图像与提示词", async ({ page, app }) => {
   });
   expect(memoIds.length, "库内应只有一条目标备忘录").toBe(1);
   const detail = await invokeCommand<MemoDetailForAssert>(page, "get_memo", { id: memoIds[0] });
-  expect(detail.memo.content_md).toContain(`[[paim:image:${imageId}]]`);
+  for (const imageId of imageIds) {
+    expect(detail.memo.content_md).toContain(`[[paim:image:${imageId}]]`);
+    expect(detail.images.map((item) => item.source_id)).toContain(imageId);
+  }
   expect(detail.memo.content_md).toContain(`[[paim:prompt:${promptId}]]`);
-  expect(detail.images.map((item) => item.source_id)).toContain(imageId);
   expect(detail.prompts.map((item) => item.source_id)).toContain(promptId);
 
-  await savedImage.click();
+  await savedImages[0].click();
   await expect(page.getByRole("dialog", { name: "图像详情" })).toHaveCount(0);
 
   await promptCard.getByText(promptContent, { exact: true }).click();
   await expect(page.getByRole("dialog", { name: "提示词详情" })).toHaveCount(0);
 
   const imageOpen = page.getByRole("button", {
-    name: `在图像详情页打开：${fileName}`,
+    name: `在图像详情页打开：${fileNames[0]}`,
     exact: true,
   });
+  await expect(
+    page.getByRole("button", { name: `在图像详情页打开：${fileNames[1]}`, exact: true }),
+  ).toHaveCount(1);
   await expect(imageOpen).toHaveCSS("opacity", "0");
-  await savedImage.hover();
+  await savedImages[0].hover();
   await expect(imageOpen).toHaveCSS("opacity", "1");
-  const imageBox = await savedImage.boundingBox();
+  const imageBox = await savedImages[0].boundingBox();
   const imageOpenBox = await imageOpen.boundingBox();
   expect(imageBox).not.toBeNull();
   expect(imageOpenBox).not.toBeNull();

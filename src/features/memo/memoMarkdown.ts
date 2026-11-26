@@ -55,6 +55,27 @@ export function buildPromptSnippet(id: string): string {
   return `[[paim:prompt:${id}]]`;
 }
 
+/** 连续图像放同一段并用空格分隔，以便渲染为并排；提示词各占一段。 */
+export function buildMemoRefBlock(items: MemoPickerItem[]): string {
+  if (items.length === 0) return "";
+  const blocks: string[] = [];
+  let images: string[] = [];
+  const flushImages = () => {
+    if (images.length === 0) return;
+    blocks.push(images.join(" "));
+    images = [];
+  };
+  for (const item of items) {
+    if (item.kind === "image") images.push(buildImageSnippet(item.id));
+    else {
+      flushImages();
+      blocks.push(buildPromptSnippet(item.id));
+    }
+  }
+  flushImages();
+  return `\n\n${blocks.join("\n\n")}\n\n`;
+}
+
 /** 在选区位置插入；返回新文本与新光标位置。 */
 export function insertAtCursor(
   text: string,
