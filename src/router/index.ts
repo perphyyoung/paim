@@ -14,6 +14,11 @@ const router = createRouter({
       name: "images",
       component: () => import("@/views/ImagePage.vue"),
     },
+    {
+      path: "/memos",
+      name: "memos",
+      component: () => import("@/views/MemoPage.vue"),
+    },
     { path: "/", redirect: "/prompts" },
     { path: "/:pathMatch(.*)*", redirect: "/prompts" },
   ],

@@ -1168,6 +1168,13 @@ pub(crate) fn replace_commit(
         "UPDATE images SET is_deleted = 1, deleted_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id = ?1",
         rusqlite::params![old_id],
     )?;
+    // 记录旧图 → 新图重定向：备忘录里的旧占位符按此解析到当前图；
+    // 旧图被彻底删除后 redirect 仍保留，解析不中断。
+    tx.execute(
+        "INSERT OR REPLACE INTO entity_redirects(from_kind, from_id, to_kind, to_id)
+         VALUES ('image', ?1, 'image', ?2)",
+        rusqlite::params![old_id, new_img.id],
+    )?;
     // 复制提示词-图像关联到新图（旧图保留原关联，便于从回收站恢复后原信息完整）
     tx.execute(
         "INSERT OR IGNORE INTO prompt_image_relations(prompt_id, image_id)

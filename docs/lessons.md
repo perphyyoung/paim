@@ -42,6 +42,8 @@
 | 36 | 相似结果页首行缩略图破图（只有「提示词详情关联图」入口） | 四个入口原先有三种口径（传 asset URL / 传裸磁盘路径 / 不传由结果页自取），裸路径那条把 `D:\…` 当 `<img src>` 直接破图。修法：全部只传 id，两侧取图命令同形（`get_image_thumbs` / `get_prompt_thumbs`）由 `resolveThumbUrls` 统一解析（见 开发经验.md 第 4 节）；破图在 Playwright 里也算「可见」，断言必须看 `naturalWidth > 0`。 |
 | 37 | 右键压缩后详情破图：带 alpha 的 WebP 被写坏了 EXIF 位置 | WebP 要求图像数据块（`VP8`/`VP8L`）紧跟 `ALPH`，元数据放最后。`little_exif 0.6.23` 的 `pre_exif_chunks` 漏了 `ALPH`，把 `EXIF` 插到 `ALPH` 后、`VP8` 前 → libwebp 直接拒绝解码（Pillow 报 `could not create decoder object`，WebView2 里是破图）。只有**带 alpha**（PNG color type 6）的图会中招。修法：不再用它写 WebP，由 `image_service` 按 RIFF 规范自行组装（EXIF 追加到末尾、置 VP8X 的 EXIF 位、补 VP8X、更新 RIFF 长度），并补容器级单测。 |
 | 38 | 大 WebP 导入/缩略图/索引慢：全量解码后才缩小 | 旧链路统一 `image::open`（`image-webp` 纯 Rust）解出整幅 RGBA，再 `resize` 到 200 / 1024。改为 WebP 走 libwebp 的**缩放解码**（`WebPDecode` + `use_cropping`/`use_scaling`/`use_threads`），只有非 WebP 或解码失败才回退 `image`。debug 实测 3000×2000 → 200×200：3237ms → 84ms，中间态内存 24MB → ~160KB。lossless 仍逐行重采样（省内存不省 CPU）；重采样器变化会让缩略图/向量有极小差异。 |
+| 39 | 新插入引用在保存前预览显示「已删除」 | 预览用的是已保存 `detail.images/prompts`，草稿里的新 id 没有映射；e2e 只测保存后阅读态，漏掉保存前预览。修法是选择器带回渲染字段 + 草稿 ref overlay，并用正向断言测预览里的原图。 |
+| 40 | 状态栏元素存在却被 Playwright 判 hidden | role 和 DOM 都在，但空状态容器无最小宽高，bounding box 为 0。修法给状态节点 `min-w-24 min-h-4`；可见性失败先查 computed style / rect，不要猜。 |
 
 ---
 
@@ -1210,3 +1212,50 @@ Playwright 把该 worker 判失败，报错落在 `e2e-helpers.ts::disposeApp` �
 
 - 解码前先问「要多大的图」：能缩放解码就不要全解；纯 Rust 解码器（`image-webp`）在大图上远慢于 libwebp。
 - 替换解码器必须保留**回退路径**与**行为契约测试**（尺寸/比例/放大/损坏/alpha），否则一次格式边角就会变成线上白图。
+
+## 39. 新插入引用在保存前预览显示「已删除」
+
+### 现象
+
+备忘录编辑态点「添加引用」并插入图像 / 提示词后，分栏预览里出现「图像已删除」/「提示词已删除」；保存后阅读态却正常显示。
+
+### 根因
+
+预览用的 `imageRefs` / `promptRefs` 只从已保存的 `detail` 映射构造。插入引用只改 `draftContent`，草稿里的新 id 没有对应渲染字段；`memoRender.ts` 把「没有映射」和「目标已软删」合并成同一个 chip。
+
+### 为什么难发现
+
+原 e2e 35 在插入引用后直接保存，只断言保存后的阅读态；保存后 `detail` 被刷新，新引用映射齐全，测试因此全绿。症状只在保存前出现。
+
+### 修法与验证
+
+- 选择器在 `confirm` 时带回 file_name / relative_path / title / content；`onPickerConfirm` 写入 `draftImageRefs` / `draftPromptRefs`。
+- `imageRefs` / `promptRefs` 在已保存映射上叠加草稿映射，保存 / 取消后清空。
+- e2e 35 在保存前正向断言：预览里的 `<img>` 有正确 alt、asset src、`naturalWidth=2`；提示词卡片包含标题和正文，整卡可点。
+
+### 通用约束
+
+实时预览的输入若来自「尚未落库」的草稿，预览映射必须与已保存映射分开；不要假设写库前的 id 能在已保存详情里查到。
+
+## 40. 状态栏元素存在却被 Playwright 判 hidden
+
+### 现象
+
+底部状态栏的 `<div role="status">` 在 DOM 中，computed `display:flex`、`visibility:visible`，但 `toBeVisible()` 一直报 hidden。
+
+### 根因
+
+状态节点初始为空，既没有内容也没有最小宽高，bounding box 为 0；Playwright 按渲染盒判定可见性，因此认为 hidden。
+
+### 为什么难发现
+
+外层 footer 有固定高度且可见，role / aria-label 都在；从 DOM 看「状态栏已经渲染」，容易误判成定位器或时序问题。
+
+### 修法与验证
+
+- 给状态节点 `min-w-24 min-h-4`，即使文案尚未出现也占住可渲染区域。
+- 用诊断用例打印 computed style 与 `getBoundingClientRect()`，确认 `96×16` 后再重跑 e2e。
+
+### 通用约束
+
+空的状态 / 徽标容器要显式给最小尺寸；UI 自动化报 hidden 时先查 computed style 与 rect，不要靠加等待或换定位器猜。

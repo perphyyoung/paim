@@ -297,6 +297,10 @@ fn replace_tables(conn: &Connection, pm_db: &Path) -> Result<(i64, i64), String>
             "DELETE FROM prompt_tag_relations;
              DELETE FROM image_tag_relations;
              DELETE FROM prompt_image_relations;
+             DELETE FROM memo_image_relations;
+             DELETE FROM memo_prompt_relations;
+             DELETE FROM memos;
+             DELETE FROM entity_redirects;
              DELETE FROM prompt_tags;
              DELETE FROM image_tags;
              DELETE FROM prompt_tag_groups;

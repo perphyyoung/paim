@@ -360,6 +360,50 @@ pub fn open_connection(path: PathBuf) -> rusqlite::Result<Connection> {
             FOREIGN KEY (image_id) REFERENCES images(id) ON DELETE CASCADE
         );
 
+        -- 备忘录表：正文是 Markdown 源；plain_text 是派生纯文本（搜索 / 列表摘要用）
+        CREATE TABLE IF NOT EXISTS memos (
+            id TEXT PRIMARY KEY,
+            title TEXT NOT NULL DEFAULT '',
+            content_md TEXT NOT NULL DEFAULT '',
+            plain_text TEXT NOT NULL DEFAULT '',
+            created_at TEXT DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+            updated_at TEXT DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+            is_deleted INTEGER DEFAULT 0,
+            deleted_at TEXT,
+            is_favorite INTEGER DEFAULT 0
+        );
+
+        -- 备忘录-图像引用：保存时从 Markdown 占位符派生，sort_order 按首次出现顺序
+        CREATE TABLE IF NOT EXISTS memo_image_relations (
+            memo_id TEXT,
+            image_id TEXT,
+            sort_order INTEGER DEFAULT 0,
+            PRIMARY KEY (memo_id, image_id),
+            FOREIGN KEY (memo_id) REFERENCES memos(id) ON DELETE CASCADE,
+            FOREIGN KEY (image_id) REFERENCES images(id) ON DELETE CASCADE
+        );
+
+        -- 备忘录-提示词引用（与图像侧对称）
+        CREATE TABLE IF NOT EXISTS memo_prompt_relations (
+            memo_id TEXT,
+            prompt_id TEXT,
+            sort_order INTEGER DEFAULT 0,
+            PRIMARY KEY (memo_id, prompt_id),
+            FOREIGN KEY (memo_id) REFERENCES memos(id) ON DELETE CASCADE,
+            FOREIGN KEY (prompt_id) REFERENCES prompts(id) ON DELETE CASCADE
+        );
+
+        -- 实体重定向：图像替换 / 提示词合并后「旧 id → 新 id」的软引用解析。
+        -- 不加外键：旧记录被彻底删除后，备忘录里的旧占位符仍要能解析到新实体。
+        CREATE TABLE IF NOT EXISTS entity_redirects (
+            from_kind TEXT NOT NULL,
+            from_id TEXT NOT NULL,
+            to_kind TEXT NOT NULL,
+            to_id TEXT NOT NULL,
+            created_at TEXT DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+            PRIMARY KEY (from_kind, from_id)
+        );
+
         -- 图像标签组表
         CREATE TABLE IF NOT EXISTS image_tag_groups (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -429,6 +473,16 @@ pub fn open_connection(path: PathBuf) -> rusqlite::Result<Connection> {
         CREATE INDEX IF NOT EXISTS idx_images_deleted_updated ON images(is_deleted, updated_at DESC);
         CREATE INDEX IF NOT EXISTS idx_prompt_image_relations_prompt_sort ON prompt_image_relations(prompt_id, sort_order ASC);
         CREATE INDEX IF NOT EXISTS idx_prompt_image_relations_image_id ON prompt_image_relations(image_id);
+        CREATE INDEX IF NOT EXISTS idx_memos_active_updated ON memos(updated_at DESC) WHERE is_deleted = 0;
+        CREATE INDEX IF NOT EXISTS idx_memos_created_at ON memos(created_at DESC);
+        CREATE INDEX IF NOT EXISTS idx_memos_is_deleted ON memos(is_deleted);
+        CREATE INDEX IF NOT EXISTS idx_memos_active_favorite ON memos(updated_at DESC) WHERE is_deleted = 0 AND is_favorite = 1;
+        CREATE INDEX IF NOT EXISTS idx_memos_active_title ON memos(title) WHERE is_deleted = 0;
+        CREATE INDEX IF NOT EXISTS idx_memo_image_relations_memo_sort ON memo_image_relations(memo_id, sort_order ASC);
+        CREATE INDEX IF NOT EXISTS idx_memo_image_relations_image_id ON memo_image_relations(image_id);
+        CREATE INDEX IF NOT EXISTS idx_memo_prompt_relations_memo_sort ON memo_prompt_relations(memo_id, sort_order ASC);
+        CREATE INDEX IF NOT EXISTS idx_memo_prompt_relations_prompt_id ON memo_prompt_relations(prompt_id);
+        CREATE INDEX IF NOT EXISTS idx_entity_redirects_to ON entity_redirects(to_kind, to_id);
         CREATE INDEX IF NOT EXISTS idx_prompt_tag_relations_tag_id ON prompt_tag_relations(tag_id);
         CREATE INDEX IF NOT EXISTS idx_image_tag_relations_image_id ON image_tag_relations(image_id);
         CREATE INDEX IF NOT EXISTS idx_image_tag_relations_tag_id ON image_tag_relations(tag_id);
@@ -492,6 +546,8 @@ pub fn gen_id(prefix: &str) -> String {
 pub const PROMPT_ID_PREFIX: &str = "pmt";
 /// 图像主键前缀。
 pub const IMAGE_ID_PREFIX: &str = "img";
+/// 备忘录主键前缀。
+pub const MEMO_ID_PREFIX: &str = "memo";
 
 /// 数据目录基准：
 /// - 环境变量 PAIM_DATA_DIR 优先（e2e 测试用它指向 temp/ 下的隔离目录）；

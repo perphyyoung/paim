@@ -5,15 +5,18 @@
  * 视觉：输入框、正则、帮助共用一个外框，内部用竖线分隔输入区与模式区；
  * 原生 type=search 的清除叉隐藏，改由组内「✕」按钮承担（仅在有内容时出现）。
  */
-import { ref } from "vue";
+import { computed, ref } from "vue";
 import SearchHelpPopover from "@/components/SearchHelpPopover.vue";
 
 const props = defineProps<{
   modelValue: string;
   regexMode: boolean;
-  scope: "prompt" | "image";
+  scope: "prompt" | "image" | "memo";
   placeholder: string;
   regexPlaceholder?: string;
+  id?: string;
+  label?: string;
+  description?: string;
 }>();
 
 const emit = defineEmits<{
@@ -22,6 +25,8 @@ const emit = defineEmits<{
 }>();
 
 const searchInput = ref<HTMLInputElement | null>(null);
+const inputId = computed(() => props.id ?? `search-${props.scope}`);
+const descriptionId = computed(() => `${inputId.value}-description`);
 
 defineExpose({
   focus: () => searchInput.value?.focus(),
@@ -45,11 +50,15 @@ function clear() {
         : 'border-gray-600 focus-within:ring-2 focus-within:ring-blue-500'
     "
   >
+    <label :for="inputId" class="visually-hidden">{{ label ?? "搜索" }}</label>
+    <span v-if="description" :id="descriptionId" class="visually-hidden">{{ description }}</span>
     <input
+      :id="inputId"
       ref="searchInput"
       :value="modelValue"
       type="search"
       :placeholder="regexMode ? (regexPlaceholder ?? placeholder) : placeholder"
+      :aria-describedby="description ? descriptionId : undefined"
       title="聚焦搜索 (Ctrl+F)"
       class="min-w-0 flex-1 bg-transparent px-1 py-2 text-sm text-gray-200 placeholder-gray-500 focus:outline-none"
       @input="emit('update:modelValue', ($event.target as HTMLInputElement).value)"
@@ -80,6 +89,18 @@ function clear() {
 </template>
 
 <style scoped>
+.visually-hidden {
+  position: absolute;
+  clip-path: inset(50%);
+  overflow: hidden;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  border: 0;
+  white-space: nowrap;
+}
+
 /* 隐藏 type=search 的原生清除叉：统一由组内「✕」承担 */
 input[type="search"]::-webkit-search-cancel-button {
   -webkit-appearance: none;

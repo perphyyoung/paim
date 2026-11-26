@@ -199,6 +199,13 @@ pub fn merge(conn: &Connection, a_id: &str, b_id: &str, content: &str) -> Result
              WHERE id = ?1",
             rusqlite::params![old_id],
         )?;
+        // 记录旧提示词 → 合并结果的重定向：备忘录里的旧占位符按此解析到新条；
+        // 旧条被彻底删除后 redirect 仍保留。
+        tx.execute(
+            "INSERT OR REPLACE INTO entity_redirects(from_kind, from_id, to_kind, to_id)
+             VALUES ('prompt', ?1, 'prompt', ?2)",
+            rusqlite::params![old_id, created.id],
+        )?;
     }
     tx.execute(
         "UPDATE images SET updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now')

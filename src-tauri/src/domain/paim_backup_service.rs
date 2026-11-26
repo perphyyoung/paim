@@ -26,7 +26,9 @@ use crate::{log_error, log_info};
 /// v2（2026-10）：图像/提示词表带 `vec` 相似度向量列（列在库内，整库快照天然随行；v1 包没有该列，重开库时由 db::init 幂等补 NULL，恢复后需重新索引相似度）。
 /// v3（2026-10）：新增 `prompt_tag_trash` / `image_tag_trash` 标签回收站表（同样在库内，
 /// 整库快照天然随行；v1/v2 包导入后由 db::init 的 CREATE TABLE IF NOT EXISTS 补空表）。
-const CURRENT_DATA_VERSION: i64 = 3;
+/// v4（2026-11）：新增 `memos` / `memo_image_relations` / `memo_prompt_relations` / `entity_redirects`
+/// （同样在库内；v1-v3 包导入后由 db::init 补空表）。
+const CURRENT_DATA_VERSION: i64 = 4;
 
 /// paim 备份包内的固定布局。
 const DB_ENTRY: &str = "database/paim.db";

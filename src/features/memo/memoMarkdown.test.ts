@@ -1,0 +1,76 @@
+import { describe, expect, it } from "vitest";
+import {
+  buildImageSnippet,
+  buildPromptSnippet,
+  extractMemoRefs,
+  insertAtCursor,
+  memoDisplayTitle,
+} from "./memoMarkdown";
+
+describe("extractMemoRefs", () => {
+  it("按首次出现顺序去重，区分图像与提示词", () => {
+    const refs = extractMemoRefs(
+      "[[paim:image:img_1]] [[paim:prompt:pmt_1]] [[paim:image:img_1]] [[paim:image:img_2]]",
+    );
+    expect(refs.imageIds).toEqual(["img_1", "img_2"]);
+    expect(refs.promptIds).toEqual(["pmt_1"]);
+  });
+
+  it("忽略非占位符链接", () => {
+    expect(extractMemoRefs("[x](https://example.com)")).toEqual({
+      imageIds: [],
+      promptIds: [],
+    });
+  });
+
+  it("旧 Markdown 形式不再识别", () => {
+    expect(extractMemoRefs("![a](paim-img:img_1) [p](paim-prompt:pmt_1)")).toEqual({
+      imageIds: [],
+      promptIds: [],
+    });
+  });
+});
+
+describe("builder", () => {
+  it("图像与提示词使用同形占位符", () => {
+    expect(buildImageSnippet("img_1")).toBe("[[paim:image:img_1]]");
+    expect(buildPromptSnippet("pmt_1")).toBe("[[paim:prompt:pmt_1]]");
+  });
+});
+
+describe("insertAtCursor", () => {
+  it("在光标处插入并返回新光标", () => {
+    const result = insertAtCursor("abcd", "XY", 2);
+    expect(result.text).toBe("abXYcd");
+    expect(result.caret).toBe(4);
+  });
+
+  it("有选区时替换选区", () => {
+    const result = insertAtCursor("abcd", "XY", 1, 3);
+    expect(result.text).toBe("aXYd");
+    expect(result.caret).toBe(3);
+  });
+
+  it("越界位置夹到文本范围", () => {
+    expect(insertAtCursor("abc", "X", 99).text).toBe("abcX");
+  });
+});
+
+describe("memoDisplayTitle", () => {
+  it("标题优先", () => {
+    expect(memoDisplayTitle({ title: "标题", plain_text: "正文" })).toBe("标题");
+  });
+
+  it("无标题时回退正文首行并截断", () => {
+    const text = "第一行内容" + "x".repeat(80);
+    expect(memoDisplayTitle({ title: "", plain_text: text })).toHaveLength(61);
+  });
+
+  it("提示词卡片无 plain_text 时用 content", () => {
+    expect(memoDisplayTitle({ title: "", content: "提示词内容" })).toBe("提示词内容");
+  });
+
+  it("全空返回无标题", () => {
+    expect(memoDisplayTitle({ title: "", plain_text: "" })).toBe("无标题");
+  });
+});

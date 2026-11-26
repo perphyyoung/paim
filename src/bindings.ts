@@ -81,6 +81,19 @@ export const commands = {
 	removeImageFromPrompt: (promptId: string, imageId: string) => __TAURI_INVOKE<null>("remove_image_from_prompt", { promptId, imageId }),
 	/**  图像详情解绑提示词：从图像移除一条提示词关联（与提示词侧 remove_image_from_prompt 对称）。 */
 	removePromptFromImage: (imageId: string, promptId: string) => __TAURI_INVOKE<null>("remove_prompt_from_image", { imageId, promptId }),
+	listMemosPage: (query: MemoListQuery) => __TAURI_INVOKE<PaginatedMemos>("list_memos_page", { query }),
+	/**  同条件只取 id（全选 / 反选 / 批量操作用）。 */
+	listMemoIds: (query: MemoListQuery) => __TAURI_INVOKE<string[]>("list_memo_ids", { query }),
+	listTrashedMemos: () => __TAURI_INVOKE<MemoCard[]>("list_trashed_memos"),
+	getMemo: (id: string) => __TAURI_INVOKE<MemoDetail>("get_memo", { id }),
+	createMemo: (title: string, contentMd: string) => __TAURI_INVOKE<MemoDetail>("create_memo", { title, contentMd }),
+	updateMemo: (id: string, title: string, contentMd: string) => __TAURI_INVOKE<MemoDetail>("update_memo", { id, title, contentMd }),
+	deleteMemo: (id: string) => __TAURI_INVOKE<null>("delete_memo", { id }),
+	restoreMemo: (id: string) => __TAURI_INVOKE<null>("restore_memo", { id }),
+	purgeMemo: (id: string) => __TAURI_INVOKE<null>("purge_memo", { id }),
+	restoreAllMemos: () => __TAURI_INVOKE<number>("restore_all_memos"),
+	emptyMemoTrash: () => __TAURI_INVOKE<number>("empty_memo_trash"),
+	batchToggleMemoFavorite: (ids: string[]) => __TAURI_INVOKE<number>("batch_toggle_memo_favorite", { ids }),
 	/**
 	 *  选择图像文件（支持多选），返回所选路径；与 import_images 构成上传弹窗的动作对：
 	 *  select_images 选择文件 → import_images 导入入库。
@@ -631,6 +644,70 @@ export type ListQuery = {
 /**  日志级别变更事件（payload 为新级别小写字符串），前端监听后刷新本地缓存。 */
 export type LogLevelChanged = string;
 
+export type Memo = {
+	id: string,
+	title: string,
+	content_md: string,
+	plain_text: string,
+	created_at: string,
+	updated_at: string,
+	is_deleted: boolean,
+	deleted_at: string | null,
+	is_favorite: boolean,
+};
+
+export type MemoCard = {
+	id: string,
+	title: string,
+	plain_text: string,
+	image_count: number,
+	prompt_count: number,
+	first_image_id: string | null,
+	first_image_thumbnail_path: string | null,
+	created_at: string,
+	updated_at: string,
+	deleted_at: string | null,
+	is_favorite: boolean,
+};
+
+export type MemoDetail = {
+	memo: Memo,
+	images: MemoImageRef[],
+	prompts: MemoPromptRef[],
+};
+
+/**
+ *  备忘录里的一个图像引用。
+ *  `source_id` 是 Markdown 里的 id（可能是被替换的旧 id）；`id` 是解析后的活图 id。
+ */
+export type MemoImageRef = {
+	source_id: string,
+	id: string,
+	file_name: string,
+	relative_path: string,
+	thumbnail_path: string | null,
+	is_deleted: boolean,
+};
+
+/**  备忘录列表查询：比两主页的 `ListQuery` 少标签 / 随机排序。 */
+export type MemoListQuery = {
+	offset: number,
+	limit: number,
+	search: string,
+	search_mode?: SearchMode,
+	sort: string,
+	desc: boolean,
+};
+
+/**  备忘录里的一个提示词引用（字段口径同上）。 */
+export type MemoPromptRef = {
+	source_id: string,
+	id: string,
+	title: string,
+	content: string,
+	is_deleted: boolean,
+};
+
 export type MergePromptSide = {
 	content: string,
 	note: string,
@@ -695,6 +772,13 @@ export type PaginatedImages = {
 	invalid_regex: boolean,
 	/**  图像选择界面：被排除的「当前提示词已关联」数量（主页恒为 0） */
 	excluded: number,
+};
+
+export type PaginatedMemos = {
+	items: MemoCard[],
+	total: number,
+	/**  搜索正则在进入 SQL 前被判非法：本次返回空结果，前端据此提示「非法正则」而非「无匹配」 */
+	invalid_regex: boolean,
 };
 
 /**  分页提示词列表：items 为本页，total 为符合条件总数。 */

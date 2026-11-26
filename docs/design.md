@@ -16,6 +16,7 @@
 | [六、交互：点击遮罩关闭](#六交互点击遮罩关闭) | 支持/不支持点遮罩关闭的弹窗清单、输入型例外 |
 | [七、多行输入自适应](#七多行输入自适应) | `.textarea-autogrow` 的用法：min/max 用 `lh` 表达，`rows` 只作降级兜底 |
 | [八、卡片（MediaCard）](#八卡片mediacard) | 全站唯一方卡：三变体（主页/相似度/回收站）、整卡遮罩、文字对齐与场景 props 映射 |
+| [九、备忘录主页](#九备忘录主页) | 双栏面板、右上角工具栏、源码 / 分栏 / 预览、固定状态栏与引用卡片 |
 
 ## 一、铁律
 
@@ -341,3 +342,18 @@ showToast(message, type?, duration?); // type 默认 "info"；duration 缺省按
 - 回收站卡片尺寸固定 200（`TrashOverlay` 用 `FIXED_CARD_SIZE`，不随主页列数缩放）；相似度与主页由虚拟网格按列宽传 `card-size`。
 - 回收站的关联信息走**专用查询**（`get_trashed_prompt_thumbs` / `get_trashed_image_first_prompts`）：只要关联关系还在就显示——即使关联的对方也在自己的回收站里（两边都删仍互显背景/正文）；主页查询则只含未删除的关联方。映射独立于主页状态，随回收站打开拉取（按 500 分批）、关闭即释放。
 - 根节点始终带 `data-card-drop-id`（条目 id），e2e 与拖拽逻辑据此定位卡片。
+
+## 九、备忘录主页
+
+- 页面外壳与另外两个主页一致：`px-6 pt-3 pb-4`，顶部单行工具栏，下面是 `rounded-lg border border-gray-700 bg-gray-800` 双栏面板。
+- 左栏 `w-[clamp(260px,22vw,340px)]`，右栏 `min-w-0 flex-1`；两侧滚动容器加 `min-h-0`、`overscroll-behavior: contain`、`scrollbar-gutter: stable`。
+- 顶部工具栏固定顺序：新建 / 搜索 / 回收站 / 排序；总条数只显示在搜索 placeholder，不另占一格。
+- 右侧 header 固定 `h-14 px-8`：标题输入在左，工具栏在右；工具栏顺序为视图组 / 添加引用 / 收藏 / 删除，不随查看 / 编辑切换布局。
+- 三种视图：
+  - 源码：textarea 填满 header 与状态栏之间的可用空间，只保留统一 `p-4`。
+  - 分栏：左右两栏等宽、各自滚动，用 `gap-4` 分隔。
+  - 预览：滚动容器填满可用空间，预览卡片 `min-h-full w-full`，不设最大宽度。
+- 底部状态栏在正文滚动区外，`h-8 border-t px-8`；只显示保存状态或错误，不随正文滚动。
+- 图像引用用卡片式原图，提示词引用用 `<article>` 卡片（标题 link + 正文），缺失目标用虚线 chip；两者都保持沉默，不加 caption。
+- 列表行 hover / 选中 / 焦点反馈保持一致；选中态同时用底色、左侧 2px 蓝条和 `aria-current`，不只靠颜色。
+- 交互过渡控制在 120ms；`prefers-reduced-motion: reduce` 下取消缩放与位移。

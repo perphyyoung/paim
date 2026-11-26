@@ -428,6 +428,39 @@ export async function gotoImagesPage(page: Page): Promise<void> {
   await nav.click();
 }
 
+/// 点侧边栏导航切到备忘录主页。
+export async function gotoMemosPage(page: Page): Promise<void> {
+  const nav = page.getByRole("link", { name: "备忘录" });
+  await expect(nav).toBeVisible();
+  await nav.click();
+}
+
+/// 新建一条备忘录（标题 + 正文），保存后等 toast 消失。
+/// 副作用：写库；保存后页面停留在该条的阅读态。
+export async function createMemoViaUI(page: Page, title: string, content: string): Promise<void> {
+  await page
+    .getByRole("toolbar", { name: "备忘录工具栏" })
+    .getByRole("button", { name: "新建备忘录", exact: true })
+    .click();
+  const titleInput = page.getByLabel("备忘录标题", { exact: true });
+  await expect(titleInput).toBeVisible();
+  await titleInput.fill(title);
+  await page.getByLabel("备忘录内容", { exact: true }).fill(content);
+  await expect(
+    page.getByRole("status", { name: "自动保存状态" }).getByText("已保存", { exact: true }),
+  ).toBeVisible();
+}
+
+/// 点左侧标题行打开备忘录详情，返回右侧详情区（页面不是弹窗，无 dialog 作用域）。
+export async function openMemoRow(page: Page, title: string): Promise<void> {
+  const row = page.getByText(title, { exact: true }).first();
+  await expect(row).toBeVisible({ timeout: 5_000 });
+  await row.click();
+  await expect(
+    page.getByRole("region", { name: "备忘录详情" }).getByLabel("备忘录标题", { exact: true }),
+  ).toBeVisible();
+}
+
 /// 断言 toast 可见（同一 worker 里前一用例的同文案 toast 可能未消失，用 first() 容忍多元素）
 export function expectToast(page: Page, text: string) {
   return expect(page.getByText(text).first()).toBeVisible();

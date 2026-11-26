@@ -1,0 +1,1222 @@
+<script setup lang="ts">
+/**
+ * 备忘录主页：左侧标题行列表，右侧 Markdown 详情 / 编辑。
+ *
+ * 引用以自定义占位符存在正文里（`[[paim:image:<id>]]` / `[[paim:prompt:<id>]]`），
+ * 保存时由后端重建派生关系表；本页只负责展示、编辑、插入占位符与打开对侧详情。
+ */
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from "vue";
+import { commands, type MemoCard, type MemoDetail, type MemoListQuery } from "@/bindings";
+import BatchActionBar from "@/components/BatchActionBar.vue";
+import ConfirmDialog from "@/components/ConfirmDialog.vue";
+import MediaCard from "@/components/MediaCard.vue";
+import NestedDetailSlots from "@/components/NestedDetailSlots.vue";
+import SearchBar from "@/components/SearchBar.vue";
+import SortGroup from "@/components/SortGroup.vue";
+import TrashOverlay from "@/components/TrashOverlay.vue";
+import { useBatchSelection } from "@/composables/useBatchSelection";
+import { provideNestedDetails } from "@/composables/useNestedDetails";
+import { usePageStaleReload } from "@/composables/usePageStaleReload";
+import { useToast } from "@/components/useToast";
+import MemoMarkdownView from "@/features/memo/components/MemoMarkdownView.vue";
+import MemoReferencePicker from "@/features/memo/components/MemoReferencePicker.vue";
+import {
+  buildImageSnippet,
+  buildPromptSnippet,
+  insertAtCursor,
+  memoDisplayTitle,
+  type MemoPickerItem,
+} from "@/features/memo/memoMarkdown";
+import type { MemoImageRenderRef, MemoPromptRenderRef } from "@/features/memo/memoRender";
+import { relativePathToAssetUrl } from "@/utils/assetUrl";
+import { formatLocalTime } from "@/utils/date";
+import {
+  readLocalStorageBoolean,
+  readLocalStorageString,
+  writeLocalStorageBoolean,
+  writeLocalStorageString,
+} from "@/utils/localStorage";
+
+const PAGE_SIZE = 100;
+const SORT_KEY = "memo.sortBy";
+const SORT_DESC_KEY = "memo.sortDesc";
+const REGEX_KEY = "paim.search.regex.memo";
+
+const SORT_OPTIONS = [
+  { value: "updatedAt", label: "更新时间" },
+  { value: "createdAt", label: "创建时间" },
+  { value: "title", label: "标题" },
+];
+
+const { showToast } = useToast();
+const nested = provideNestedDetails(showToast);
+
+const dataDir = ref("");
+const items = ref<MemoCard[]>([]);
+const total = ref(0);
+const loading = ref(false);
+const loadingMore = ref(false);
+const invalidRegex = ref(false);
+const keyword = ref("");
+const regexMode = ref(readLocalStorageBoolean(REGEX_KEY, false));
+const sortBy = ref(readLocalStorageString(SORT_KEY, "updatedAt", { emptyAsFallback: true }));
+const sortDesc = ref(readLocalStorageBoolean(SORT_DESC_KEY, true));
+const listEl = ref<HTMLElement | null>(null);
+
+let loadSeq = 0;
+let searchTimer: ReturnType<typeof setTimeout> | undefined;
+let autoOpenFirst = true;
+
+function buildQuery(offset: number): MemoListQuery {
+  return {
+    offset,
+    limit: PAGE_SIZE,
+    search: keyword.value.trim(),
+    search_mode: regexMode.value ? "Regex" : "Substring",
+    sort: sortBy.value,
+    desc: sortDesc.value,
+  };
+}
+
+const hasMore = computed(() => items.value.length < total.value);
+const searchPlaceholder = computed(() => `搜索标题/正文 · 共 ${total.value} 条`);
+const regexSearchPlaceholder = computed(() => `正则搜索标题/正文 · 共 ${total.value} 条`);
+const searchDescription = computed(() => `共 ${total.value} 条备忘录`);
+
+async function load(reset: boolean) {
+  const my = ++loadSeq;
+  if (reset) loading.value = true;
+  else loadingMore.value = true;
+  try {
+    const result = await commands.listMemosPage(buildQuery(reset ? 0 : items.value.length));
+    if (my !== loadSeq) return;
+    invalidRegex.value = result.invalid_regex;
+    total.value = result.total;
+    items.value = reset ? result.items : [...items.value, ...result.items];
+    if (autoOpenFirst) {
+      autoOpenFirst = false;
+      const first = items.value[0];
+      if (first && selectedId.value === null && !editing.value && !dirty.value) {
+        void openMemo(first.id);
+      }
+    }
+  } catch (e) {
+    showToast(`加载备忘录失败：${e}`, "error");
+  } finally {
+    if (my === loadSeq) {
+      loading.value = false;
+      loadingMore.value = false;
+    }
+  }
+}
+
+function onListScroll() {
+  const el = listEl.value;
+  if (!el || loading.value || loadingMore.value || !hasMore.value) return;
+  if (el.scrollTop + el.clientHeight >= el.scrollHeight - 200) void load(false);
+}
+
+function setRegexMode(value: boolean) {
+  regexMode.value = value;
+  writeLocalStorageBoolean(REGEX_KEY, value);
+  void load(true);
+}
+
+function setSortBy(value: string) {
+  sortBy.value = value;
+  writeLocalStorageString(SORT_KEY, value);
+}
+
+function toggleSortDesc() {
+  sortDesc.value = !sortDesc.value;
+  writeLocalStorageBoolean(SORT_DESC_KEY, sortDesc.value);
+}
+
+watch(keyword, () => {
+  if (searchTimer) clearTimeout(searchTimer);
+  searchTimer = setTimeout(() => void load(true), 300);
+});
+watch([sortBy, sortDesc], () => void load(true));
+
+// —— 详情 / 编辑态 ——
+const selectedId = ref<string | null>(null);
+const detail = ref<MemoDetail | null>(null);
+const detailLoading = ref(false);
+const editing = ref(false);
+const draftTitle = ref("");
+const draftContent = ref("");
+const titleTouched = ref(false);
+const textareaEl = ref<HTMLTextAreaElement | null>(null);
+const detailEl = ref<HTMLElement | null>(null);
+
+type SaveState = "idle" | "pending" | "saving" | "saved" | "error";
+const SAVE_DELAY_MS = 600;
+const saveState = ref<SaveState>("idle");
+let saveTimer: ReturnType<typeof setTimeout> | undefined;
+let saving = false;
+let pendingSave = false;
+let saveSeq = 0;
+let suppressAutoSave = false;
+const saveStatusText = computed(
+  () =>
+    ({
+      idle: "",
+      pending: "待保存",
+      saving: "保存中…",
+      saved: "已保存",
+      error: "保存失败，重试",
+    })[saveState.value],
+);
+
+type MemoEditView = "edit" | "split" | "preview";
+const SPLIT_MIN_WIDTH = 700;
+const editView = ref<MemoEditView>("split");
+const splitAvailable = ref(true);
+let detailResizeObserver: ResizeObserver | undefined;
+
+function defaultEditView(): MemoEditView {
+  return splitAvailable.value ? "split" : "edit";
+}
+
+function setEditView(view: MemoEditView) {
+  if (!editing.value) return;
+  if (view === "split" && !splitAvailable.value) return;
+  editView.value = view;
+}
+
+function updateSplitAvailability(width: number) {
+  const canSplit = width >= SPLIT_MIN_WIDTH;
+  splitAvailable.value = canSplit;
+  if (!canSplit && editView.value === "split") editView.value = "edit";
+}
+
+const baselineTitle = computed(() => detail.value?.memo.title ?? "");
+const baselineContent = computed(() => detail.value?.memo.content_md ?? "");
+const dirty = computed(
+  () =>
+    editing.value &&
+    (draftTitle.value !== baselineTitle.value || draftContent.value !== baselineContent.value),
+);
+const hasTitle = computed(() => draftTitle.value.trim() !== "");
+const hasDraftContent = computed(() => hasTitle.value || draftContent.value.trim() !== "");
+const titleInvalid = computed(
+  () =>
+    editing.value &&
+    !hasTitle.value &&
+    (titleTouched.value || dirty.value || detail.value?.memo.title === ""),
+);
+const titleInputInvalid = computed(
+  () => editing.value && !hasTitle.value && (titleTouched.value || dirty.value),
+);
+const canSave = computed(() => editing.value && dirty.value && hasTitle.value);
+const statusText = computed(() => (titleInvalid.value ? "标题不能为空" : saveStatusText.value));
+interface ConfirmState {
+  open: boolean;
+  title: string;
+  message: string;
+  danger: boolean;
+  action: (() => void | Promise<void>) | null;
+}
+
+const confirmState = ref<ConfirmState>({
+  open: false,
+  title: "",
+  message: "",
+  danger: false,
+  action: null,
+});
+
+function askConfirm(
+  title: string,
+  message: string,
+  action: () => void | Promise<void>,
+  danger = false,
+) {
+  confirmState.value = { open: true, title, message, danger, action };
+}
+
+function runConfirm() {
+  const action = confirmState.value.action;
+  confirmState.value.open = false;
+  confirmState.value.action = null;
+  if (action) void action();
+}
+
+function cancelConfirm() {
+  confirmState.value.open = false;
+  confirmState.value.action = null;
+}
+
+async function flushSave() {
+  if (!saveTimer) return;
+  clearTimeout(saveTimer);
+  saveTimer = undefined;
+  if (canSave.value) await save();
+}
+
+function guardInvalidDraft(action: () => void) {
+  if (editing.value && dirty.value && !hasTitle.value) {
+    askConfirm("标题不能为空", "标题不能为空，草稿将丢失。", action, true);
+    return;
+  }
+  action();
+}
+
+async function openMemo(id: string) {
+  saveSeq += 1;
+  pendingSave = false;
+  saving = false;
+  detailLoading.value = true;
+  suppressAutoSave = true;
+  titleTouched.value = false;
+  editView.value = defaultEditView();
+  try {
+    detail.value = await commands.getMemo(id);
+    selectedId.value = id;
+    editing.value = true;
+    draftTitle.value = detail.value.memo.title;
+    draftContent.value = detail.value.memo.content_md;
+    clearDraftRefs();
+    saveState.value = "saved";
+  } catch (e) {
+    showToast(`打开备忘录失败：${e}`, "error");
+  } finally {
+    detailLoading.value = false;
+    await nextTick();
+    suppressAutoSave = false;
+  }
+}
+
+function selectMemo(card: MemoCard) {
+  if (selectedId.value === card.id && detail.value) return;
+  guardInvalidDraft(() => {
+    void (async () => {
+      await flushSave();
+      await openMemo(card.id);
+    })();
+  });
+}
+
+function startNew() {
+  guardInvalidDraft(() => void startNewNow());
+}
+
+async function startNewNow() {
+  await flushSave();
+  saveSeq += 1;
+  pendingSave = false;
+  saving = false;
+  suppressAutoSave = true;
+  titleTouched.value = false;
+  detail.value = null;
+  selectedId.value = null;
+  editing.value = true;
+  editView.value = defaultEditView();
+  draftTitle.value = "";
+  draftContent.value = "";
+  clearDraftRefs();
+  saveState.value = "idle";
+  await nextTick();
+  suppressAutoSave = false;
+}
+
+async function save() {
+  if (saveTimer) {
+    clearTimeout(saveTimer);
+    saveTimer = undefined;
+  }
+  if (saving) {
+    pendingSave = true;
+    return;
+  }
+  if (!canSave.value) return;
+
+  const my = ++saveSeq;
+  saving = true;
+  saveState.value = "saving";
+  try {
+    const result = detail.value
+      ? await commands.updateMemo(detail.value.memo.id, draftTitle.value, draftContent.value)
+      : await commands.createMemo(draftTitle.value, draftContent.value);
+    if (my !== saveSeq) return;
+    detail.value = result;
+    selectedId.value = result.memo.id;
+    suppressAutoSave = true;
+    draftTitle.value = result.memo.title;
+    draftContent.value = result.memo.content_md;
+    await nextTick();
+    suppressAutoSave = false;
+    clearDraftRefs();
+    saveState.value = "saved";
+    await load(true);
+  } catch (e) {
+    if (my === saveSeq) saveState.value = "error";
+  } finally {
+    saving = false;
+    if (my === saveSeq && pendingSave) {
+      pendingSave = false;
+      if (canSave.value) void save();
+    }
+  }
+}
+
+function retrySave() {
+  if (saveState.value === "error") void save();
+}
+
+watch([draftTitle, draftContent], () => {
+  if (suppressAutoSave) return;
+  if (!hasTitle.value) {
+    if (saveTimer) clearTimeout(saveTimer);
+    saveTimer = undefined;
+    saveState.value = "idle";
+    return;
+  }
+  if (!canSave.value) return;
+  if (saveTimer) clearTimeout(saveTimer);
+  saveState.value = "pending";
+  saveTimer = setTimeout(() => {
+    saveTimer = undefined;
+    void save();
+  }, SAVE_DELAY_MS);
+});
+
+async function requestDelete() {
+  await flushSave();
+  const memo = detail.value;
+  if (!memo) return;
+  askConfirm(
+    "删除备忘录",
+    "删除后可在回收站恢复。",
+    async () => {
+      try {
+        await commands.deleteMemo(memo.memo.id);
+        detail.value = null;
+        selectedId.value = null;
+        editing.value = false;
+        saveState.value = "idle";
+        await load(true);
+        showToast("已移入回收站");
+      } catch (e) {
+        showToast(`删除失败：${e}`, "error");
+      }
+    },
+    true,
+  );
+}
+
+async function toggleFavorite() {
+  if (!detail.value) return;
+  const next = !detail.value.memo.is_favorite;
+  try {
+    await commands.batchToggleMemoFavorite([detail.value.memo.id]);
+    detail.value.memo.is_favorite = next;
+    await load(true);
+  } catch (e) {
+    showToast(`切换收藏失败：${e}`, "error");
+  }
+}
+
+// —— 引用选择器 / 光标插入 ——
+const pickerOpen = ref(false);
+let pickerCaret = 0;
+
+async function openPicker() {
+  if (!editing.value) return;
+  if (editView.value === "preview") {
+    setEditView(splitAvailable.value ? "split" : "edit");
+    await nextTick();
+  }
+  pickerCaret = textareaEl.value?.selectionStart ?? draftContent.value.length;
+  pickerOpen.value = true;
+}
+
+async function onPickerConfirm(picked: MemoPickerItem[]) {
+  pickerOpen.value = false;
+  if (picked.length === 0) return;
+  const snippets = picked.map((item) =>
+    item.kind === "image" ? buildImageSnippet(item.id) : buildPromptSnippet(item.id),
+  );
+  const block = `\n\n${snippets.join("\n\n")}\n\n`;
+  const result = insertAtCursor(draftContent.value, block, pickerCaret);
+  draftContent.value = result.text;
+  for (const item of picked) {
+    if (item.kind === "image" && item.relative_path) {
+      draftImageRefs.value[item.id] = {
+        id: item.id,
+        src: relativePathToAssetUrl(dataDir.value, item.relative_path),
+        file_name: item.file_name ?? item.id,
+        is_deleted: false,
+      };
+    } else if (item.kind === "prompt") {
+      draftPromptRefs.value[item.id] = {
+        id: item.id,
+        title: item.title ?? item.id,
+        content: item.content ?? "",
+        is_deleted: false,
+      };
+    }
+  }
+  if (editView.value === "preview") {
+    setEditView(splitAvailable.value ? "split" : "edit");
+  }
+  await nextTick();
+  textareaEl.value?.focus();
+  textareaEl.value?.setSelectionRange(result.caret, result.caret);
+}
+
+function onMissing(message: string) {
+  showToast(message, "warning");
+}
+
+function openImage(id: string) {
+  void nested.openNested("image", id);
+}
+
+function openPrompt(id: string) {
+  void nested.openNested("prompt", id);
+}
+
+// —— 渲染映射 ——
+// 保存前草稿里新插入的引用还没有 detail 投影，单独缓存选择器带回的渲染字段。
+const draftImageRefs = ref<Record<string, MemoImageRenderRef>>({});
+const draftPromptRefs = ref<Record<string, MemoPromptRenderRef>>({});
+
+function clearDraftRefs() {
+  draftImageRefs.value = {};
+  draftPromptRefs.value = {};
+}
+
+const imageRefs = computed<Record<string, MemoImageRenderRef>>(() => {
+  const out: Record<string, MemoImageRenderRef> = {};
+  const dir = dataDir.value;
+  for (const ref of detail.value?.images ?? []) {
+    out[ref.source_id] = {
+      id: ref.id,
+      src:
+        !ref.is_deleted && dir && ref.relative_path
+          ? relativePathToAssetUrl(dir, ref.relative_path)
+          : "",
+      file_name: ref.file_name,
+      is_deleted: ref.is_deleted,
+    };
+  }
+  Object.assign(out, draftImageRefs.value);
+  return out;
+});
+
+const promptRefs = computed<Record<string, MemoPromptRenderRef>>(() => {
+  const out: Record<string, MemoPromptRenderRef> = {};
+  for (const ref of detail.value?.prompts ?? []) {
+    out[ref.source_id] = {
+      id: ref.id,
+      title: ref.title,
+      content: ref.content,
+      is_deleted: ref.is_deleted,
+    };
+  }
+  Object.assign(out, draftPromptRefs.value);
+  return out;
+});
+
+function cardThumb(memo: MemoCard): string {
+  return memo.first_image_thumbnail_path && dataDir.value
+    ? relativePathToAssetUrl(dataDir.value, memo.first_image_thumbnail_path)
+    : "";
+}
+
+function countLabel(memo: MemoCard): string {
+  if (memo.image_count === 0 && memo.prompt_count === 0) return "无引用";
+  return `图像 ${memo.image_count} · 提示词 ${memo.prompt_count}`;
+}
+
+// —— 批量选择 ——
+const batch = useBatchSelection(
+  () => items.value,
+  (index) => {
+    const item = items.value[index];
+    if (item) selectMemo(item);
+  },
+  async () => commands.listMemoIds(buildQuery(0)),
+);
+
+async function onBatchFavorite() {
+  const ids = Array.from(batch.selectedIds.value);
+  if (ids.length === 0) return;
+  try {
+    await commands.batchToggleMemoFavorite(ids);
+    batch.exitBatch();
+    await load(true);
+  } catch (e) {
+    showToast(`批量收藏失败：${e}`, "error");
+  }
+}
+
+// —— 回收站 ——
+const trashOpen = ref(false);
+const trashed = ref<MemoCard[]>([]);
+
+async function openTrash() {
+  try {
+    trashed.value = await commands.listTrashedMemos();
+    trashOpen.value = true;
+  } catch (e) {
+    showToast(`加载回收站失败：${e}`, "error");
+  }
+}
+
+async function refreshTrash() {
+  trashed.value = await commands.listTrashedMemos();
+}
+
+async function restoreOne(memo: MemoCard) {
+  try {
+    await commands.restoreMemo(memo.id);
+    await refreshTrash();
+    await load(true);
+  } catch (e) {
+    showToast(`恢复失败：${e}`, "error");
+  }
+}
+
+function purgeOne(memo: MemoCard) {
+  askConfirm(
+    "彻底删除",
+    "彻底删除后不可恢复。",
+    async () => {
+      try {
+        await commands.purgeMemo(memo.id);
+        await refreshTrash();
+      } catch (e) {
+        showToast(`彻底删除失败：${e}`, "error");
+      }
+    },
+    true,
+  );
+}
+
+async function restoreAll() {
+  try {
+    await commands.restoreAllMemos();
+    await refreshTrash();
+    await load(true);
+  } catch (e) {
+    showToast(`全部恢复失败：${e}`, "error");
+  }
+}
+
+function emptyTrashConfirm() {
+  askConfirm(
+    "清空回收站",
+    "全部彻底删除，不可恢复。",
+    async () => {
+      try {
+        await commands.emptyMemoTrash();
+        await refreshTrash();
+      } catch (e) {
+        showToast(`清空回收站失败：${e}`, "error");
+      }
+    },
+    true,
+  );
+}
+
+usePageStaleReload("memos", () => {
+  void load(true);
+});
+
+onMounted(async () => {
+  try {
+    dataDir.value = await commands.getDataDir();
+  } catch {
+    dataDir.value = "";
+  }
+  if (typeof ResizeObserver !== "undefined" && detailEl.value) {
+    detailResizeObserver = new ResizeObserver(([entry]) => {
+      updateSplitAvailability(entry?.contentRect.width ?? detailEl.value?.clientWidth ?? 0);
+    });
+    detailResizeObserver.observe(detailEl.value);
+    updateSplitAvailability(detailEl.value.clientWidth);
+  }
+  await load(true);
+});
+
+onUnmounted(() => {
+  if (searchTimer) clearTimeout(searchTimer);
+  void flushSave();
+  if (saveTimer) clearTimeout(saveTimer);
+  detailResizeObserver?.disconnect();
+});
+</script>
+
+<template>
+  <section class="flex h-full flex-col overflow-hidden px-6 pt-3 pb-4">
+    <div
+      role="toolbar"
+      aria-label="备忘录工具栏"
+      class="grid shrink-0 grid-cols-[auto_minmax(0,1fr)_auto_auto] items-center gap-3 pb-4"
+    >
+      <button
+        type="button"
+        class="h-9 rounded-lg bg-blue-600 px-4 text-sm font-medium text-white transition-colors hover:bg-blue-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2 focus-visible:ring-offset-gray-900"
+        @click="startNew"
+      >
+        新建备忘录
+      </button>
+      <SearchBar
+        v-model="keyword"
+        :regex-mode="regexMode"
+        scope="memo"
+        id="memo-search"
+        label="搜索备忘录"
+        :description="searchDescription"
+        :placeholder="searchPlaceholder"
+        :regex-placeholder="regexSearchPlaceholder"
+        @update:regex-mode="setRegexMode"
+      />
+      <button
+        type="button"
+        class="h-9 rounded-lg border border-gray-600 px-3 text-sm text-gray-200 transition-colors hover:bg-gray-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2 focus-visible:ring-offset-gray-900"
+        title="备忘录回收站"
+        @click="openTrash"
+      >
+        备忘录回收站
+      </button>
+      <SortGroup
+        :model-value="sortBy"
+        :options="SORT_OPTIONS"
+        :desc="sortDesc"
+        select-label="备忘录排序"
+        @update:model-value="setSortBy"
+        @toggle-order="toggleSortDesc"
+      />
+    </div>
+
+    <div class="flex min-h-0 flex-1 overflow-hidden rounded-lg border border-gray-700 bg-gray-800">
+      <aside class="flex w-[clamp(260px,22vw,340px)] shrink-0 flex-col border-r border-gray-700">
+        <div
+          ref="listEl"
+          class="memo-scroll min-h-0 flex-1 overflow-y-auto"
+          role="list"
+          @scroll="onListScroll"
+        >
+          <div v-if="loading && items.length === 0" class="divide-y divide-gray-700/60">
+            <div v-for="n in 5" :key="n" class="flex gap-3 px-4 py-3">
+              <div class="h-10 w-10 shrink-0 animate-pulse rounded-md bg-gray-700/70"></div>
+              <div class="min-w-0 flex-1 space-y-2">
+                <div class="h-3 w-2/3 animate-pulse rounded bg-gray-700/70"></div>
+                <div class="h-2.5 w-full animate-pulse rounded bg-gray-700/50"></div>
+                <div class="h-2.5 w-1/2 animate-pulse rounded bg-gray-700/50"></div>
+              </div>
+            </div>
+          </div>
+
+          <div
+            v-else-if="invalidRegex"
+            class="flex flex-col items-center gap-3 px-6 py-12 text-center"
+          >
+            <p class="text-sm text-gray-400">非法正则表达式</p>
+            <button
+              type="button"
+              class="rounded-lg border border-gray-600 px-3 py-1.5 text-sm text-gray-200 hover:bg-gray-700"
+              @click="setRegexMode(false)"
+            >
+              关闭正则
+            </button>
+          </div>
+
+          <div
+            v-else-if="items.length === 0"
+            class="flex flex-col items-center gap-3 px-6 py-12 text-center"
+          >
+            <div
+              class="flex h-12 w-12 items-center justify-center rounded-xl border border-dashed border-gray-600 text-gray-500"
+            >
+              <svg
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.5"
+                class="h-6 w-6"
+                aria-hidden="true"
+              >
+                <path
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  d="M5 4h10l4 4v12H5zM15 4v4h4M8 12h8M8 16h5"
+                />
+              </svg>
+            </div>
+            <div>
+              <p class="text-sm text-gray-300">还没有备忘录</p>
+              <p class="mt-1 text-xs text-gray-400">把图像、提示词和想法放在同一页</p>
+            </div>
+            <button
+              type="button"
+              class="h-9 rounded-lg bg-blue-600 px-4 text-sm font-medium text-white hover:bg-blue-500"
+              @click="startNew"
+            >
+              新建备忘录
+            </button>
+          </div>
+
+          <template v-else>
+            <div
+              v-for="(memo, index) in items"
+              :key="memo.id"
+              role="listitem"
+              tabindex="0"
+              class="group relative flex cursor-pointer gap-3 border-b border-gray-700/60 px-3 py-3 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-500"
+              :class="selectedId === memo.id ? 'bg-gray-700/60' : 'hover:bg-gray-700/40'"
+              :aria-current="selectedId === memo.id ? 'true' : undefined"
+              @click="batch.onCardClick($event, index, memo.id)"
+              @mousedown="batch.onCardMouseDown"
+              @keydown.enter.self="selectMemo(memo)"
+              @keydown.space.prevent.self="selectMemo(memo)"
+            >
+              <span
+                v-if="selectedId === memo.id"
+                class="absolute inset-y-0 left-0 w-0.5 bg-blue-500"
+                aria-hidden="true"
+              ></span>
+              <input
+                type="checkbox"
+                class="mt-1.5 h-4 w-4 shrink-0 cursor-pointer accent-blue-500 transition-opacity"
+                :class="
+                  batch.batchOpen.value
+                    ? 'opacity-100'
+                    : 'opacity-0 group-hover:opacity-100 focus-visible:opacity-100'
+                "
+                :checked="batch.isSelected(memo.id)"
+                :aria-label="`选择备忘录 ${memoDisplayTitle(memo)}`"
+                @click.stop="batch.onCheckSelect(index, memo.id)"
+              />
+              <img
+                v-if="cardThumb(memo)"
+                :src="cardThumb(memo)"
+                alt=""
+                class="h-10 w-10 shrink-0 rounded-md border border-gray-700 object-cover"
+                decoding="async"
+              />
+              <div
+                v-else
+                class="flex h-10 w-10 shrink-0 items-center justify-center rounded-md border border-gray-700 bg-gray-900/50 text-gray-500"
+              >
+                <svg
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="1.5"
+                  class="h-5 w-5"
+                  aria-hidden="true"
+                >
+                  <path
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    d="M5 4h10l4 4v12H5zM15 4v4h4M8 12h8M8 16h5"
+                  />
+                </svg>
+              </div>
+              <div class="min-w-0 flex-1">
+                <div class="flex items-center gap-1">
+                  <span class="truncate text-[length:var(--fs-12)] font-medium text-gray-100">
+                    {{ memoDisplayTitle(memo) }}
+                  </span>
+                  <span v-if="memo.is_favorite" class="shrink-0 text-amber-400" aria-hidden="true">
+                    ★
+                  </span>
+                </div>
+                <p
+                  class="mt-0.5 line-clamp-2 whitespace-pre-wrap text-[length:var(--fs-10)] text-gray-400"
+                >
+                  {{ memo.plain_text || "（空）" }}
+                </p>
+                <p class="mt-1 text-[length:var(--fs-10)] text-gray-400">
+                  {{ countLabel(memo) }} · {{ formatLocalTime(memo.updated_at) }}
+                </p>
+              </div>
+            </div>
+            <div v-if="loadingMore" class="px-4 py-3 text-center text-xs text-gray-500">
+              加载中...
+            </div>
+          </template>
+        </div>
+
+        <BatchActionBar
+          :open="batch.batchOpen.value"
+          :count="batch.selectedIds.value.size"
+          :buttons="['selectAll', 'invert', 'favorite', 'cancel']"
+          @select-all="batch.batchSelectAll"
+          @invert="batch.batchInvert"
+          @favorite="onBatchFavorite"
+          @cancel="batch.exitBatch"
+        />
+      </aside>
+
+      <main
+        ref="detailEl"
+        role="region"
+        aria-label="备忘录详情"
+        class="flex min-w-0 flex-1 flex-col overflow-hidden bg-gray-800"
+      >
+        <template v-if="editing || detail">
+          <header class="flex h-14 shrink-0 items-center gap-2 border-b border-gray-700 px-8">
+            <input
+              v-if="editing"
+              v-model="draftTitle"
+              type="text"
+              class="h-9 min-w-0 flex-1 rounded-lg border bg-gray-900/40 px-3 text-[length:calc(var(--fs-detail)*1.15)] font-medium text-gray-100 placeholder-gray-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+              :class="titleInputInvalid ? 'border-red-500/70' : 'border-gray-600'"
+              placeholder="标题"
+              aria-label="备忘录标题"
+              :aria-invalid="titleInputInvalid"
+              aria-describedby="memo-save-status"
+              @blur="titleTouched = true"
+            />
+            <div
+              role="toolbar"
+              aria-label="备忘录操作"
+              aria-controls="memo-detail-body"
+              focusgroup="toolbar wrap"
+              class="flex shrink-0 items-center gap-1"
+            >
+              <div
+                role="group"
+                aria-label="编辑视图"
+                class="inline-flex rounded-md border border-gray-700 bg-gray-800 p-0.5"
+              >
+                <button
+                  type="button"
+                  class="rounded px-2 py-1 text-xs font-medium transition-colors"
+                  :class="
+                    editView === 'edit'
+                      ? 'bg-gray-600 text-white ring-1 ring-inset ring-gray-500/70'
+                      : 'text-gray-400 hover:text-gray-200'
+                  "
+                  :aria-pressed="editView === 'edit'"
+                  title="仅显示源码"
+                  @click="setEditView('edit')"
+                >
+                  源码
+                </button>
+                <button
+                  type="button"
+                  class="rounded px-2 py-1 text-xs font-medium transition-colors"
+                  :class="[
+                    editView === 'split'
+                      ? 'bg-gray-600 text-white ring-1 ring-inset ring-gray-500/70'
+                      : 'text-gray-400 hover:text-gray-200',
+                    splitAvailable ? '' : 'cursor-not-allowed opacity-40',
+                  ]"
+                  :aria-pressed="editView === 'split'"
+                  :aria-disabled="!splitAvailable"
+                  :title="splitAvailable ? '左右对照' : '窗口太窄，无法并排预览'"
+                  @click="setEditView('split')"
+                >
+                  分栏
+                </button>
+                <button
+                  type="button"
+                  class="rounded px-2 py-1 text-xs font-medium transition-colors"
+                  :class="
+                    editView === 'preview'
+                      ? 'bg-gray-600 text-white ring-1 ring-inset ring-gray-500/70'
+                      : 'text-gray-400 hover:text-gray-200'
+                  "
+                  :aria-pressed="editView === 'preview'"
+                  title="仅显示预览"
+                  @click="setEditView('preview')"
+                >
+                  预览
+                </button>
+              </div>
+
+              <span
+                role="separator"
+                aria-orientation="vertical"
+                class="h-5 border-l border-gray-700"
+              ></span>
+
+              <button
+                type="button"
+                class="flex h-9 w-9 items-center justify-center rounded-md text-gray-300 transition-colors hover:bg-gray-700 hover:text-gray-100"
+                title="添加引用"
+                aria-label="添加引用"
+                @click="openPicker"
+              >
+                <svg
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="1.5"
+                  class="h-4 w-4"
+                  aria-hidden="true"
+                >
+                  <path
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    d="M10 13a5 5 0 007.54.54l3-3a5 5 0 00-7.07-7.07l-1.72 1.71M14 11a5 5 0 00-7.54-.54l-3 3a5 5 0 007.07 7.07l1.71-1.71"
+                  />
+                </svg>
+              </button>
+
+              <span
+                role="separator"
+                aria-orientation="vertical"
+                class="h-5 border-l border-gray-700"
+              ></span>
+
+              <button
+                type="button"
+                class="flex h-9 w-9 items-center justify-center rounded-md transition-colors"
+                :class="
+                  detail?.memo.is_favorite
+                    ? 'text-amber-300 hover:bg-amber-500/10'
+                    : 'text-gray-300 hover:bg-gray-700 hover:text-gray-100'
+                "
+                aria-label="收藏"
+                :aria-pressed="detail?.memo.is_favorite ?? false"
+                title="收藏"
+                @click="toggleFavorite"
+              >
+                <svg
+                  viewBox="0 0 24 24"
+                  :fill="detail?.memo.is_favorite ? 'currentColor' : 'none'"
+                  :stroke="detail?.memo.is_favorite ? 'none' : 'currentColor'"
+                  stroke-width="1.5"
+                  class="h-4 w-4"
+                  aria-hidden="true"
+                >
+                  <path
+                    d="M12 2l2.9 6.26 6.86.78-5.1 4.66 1.36 6.77L12 17.27l-6.02 3.2 1.36-6.77-5.1-4.66 6.86-.78L12 2z"
+                  />
+                </svg>
+              </button>
+
+              <button
+                type="button"
+                class="flex h-9 w-9 items-center justify-center rounded-md text-red-400 transition-colors hover:bg-red-500/10"
+                title="删除"
+                aria-label="删除备忘录"
+                @click="requestDelete"
+              >
+                <svg
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="1.5"
+                  class="h-4 w-4"
+                  aria-hidden="true"
+                >
+                  <path
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    d="M3 6h18M8 6V4a2 2 0 012-2h4a2 2 0 012 2v2m3 0v14a2 2 0 01-2 2H7a2 2 0 01-2-2V6h14z"
+                  />
+                </svg>
+              </button>
+            </div>
+          </header>
+
+          <div id="memo-detail-body" class="min-h-0 flex-1 overflow-hidden">
+            <div v-if="detailLoading" class="memo-scroll h-full overflow-y-auto">
+              <div class="w-full max-w-[760px] space-y-4 px-8 py-8">
+                <div class="h-7 w-1/2 animate-pulse rounded bg-gray-700/70"></div>
+                <div class="h-3 w-full animate-pulse rounded bg-gray-700/50"></div>
+                <div class="h-3 w-11/12 animate-pulse rounded bg-gray-700/50"></div>
+                <div class="h-3 w-4/5 animate-pulse rounded bg-gray-700/50"></div>
+              </div>
+            </div>
+
+            <template v-else-if="editing">
+              <div class="flex h-full min-h-0 flex-col">
+                <div
+                  v-if="editView === 'split'"
+                  class="grid min-h-0 flex-1 grid-cols-2 gap-4 px-8 py-4"
+                >
+                  <textarea
+                    ref="textareaEl"
+                    v-model="draftContent"
+                    class="memo-scroll h-full min-h-0 w-full resize-none rounded-lg border border-gray-700 bg-gray-900/60 p-4 text-[length:var(--fs-13)] leading-[1.75] text-gray-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+                    placeholder="Markdown 正文；用「添加引用」插入图像 / 提示词"
+                    aria-label="备忘录内容"
+                  ></textarea>
+                  <div
+                    role="region"
+                    aria-label="Markdown 预览"
+                    class="memo-scroll min-h-0 overflow-y-auto rounded-lg border border-gray-700 bg-gray-900/40 p-4"
+                  >
+                    <MemoMarkdownView
+                      :content="draftContent"
+                      :images="imageRefs"
+                      :prompts="promptRefs"
+                      @open-image="openImage"
+                      @open-prompt="openPrompt"
+                      @missing="onMissing"
+                    />
+                  </div>
+                </div>
+
+                <div v-else-if="editView === 'edit'" class="min-h-0 flex-1 p-4">
+                  <textarea
+                    ref="textareaEl"
+                    v-model="draftContent"
+                    class="memo-scroll h-full min-h-0 w-full resize-none rounded-lg border border-gray-700 bg-gray-900/60 p-4 text-[length:var(--fs-13)] leading-[1.75] text-gray-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+                    placeholder="Markdown 正文；用「添加引用」插入图像 / 提示词"
+                    aria-label="备忘录内容"
+                  ></textarea>
+                </div>
+
+                <div v-else class="memo-scroll min-h-0 flex-1 overflow-y-auto p-4">
+                  <div
+                    role="region"
+                    aria-label="Markdown 预览"
+                    class="min-h-full w-full rounded-lg border border-gray-700 bg-gray-900/40 p-4"
+                  >
+                    <MemoMarkdownView
+                      :content="draftContent"
+                      :images="imageRefs"
+                      :prompts="promptRefs"
+                      @open-image="openImage"
+                      @open-prompt="openPrompt"
+                      @missing="onMissing"
+                    />
+                  </div>
+                </div>
+              </div>
+            </template>
+
+            <div v-else-if="detail" class="memo-scroll h-full overflow-y-auto">
+              <div class="w-full max-w-[760px] px-8 py-8">
+                <MemoMarkdownView
+                  :content="detail.memo.content_md"
+                  :images="imageRefs"
+                  :prompts="promptRefs"
+                  @open-image="openImage"
+                  @open-prompt="openPrompt"
+                  @missing="onMissing"
+                />
+              </div>
+            </div>
+          </div>
+
+          <footer
+            class="flex h-8 shrink-0 items-center justify-between border-t border-gray-700 px-8 text-xs"
+          >
+            <div
+              id="memo-save-status"
+              role="status"
+              aria-label="自动保存状态"
+              aria-atomic="true"
+              :aria-live="
+                titleInvalid || saveState === 'saved' || saveState === 'error' ? 'polite' : 'off'
+              "
+              class="flex min-h-4 min-w-24 items-center gap-2"
+            >
+              <span
+                v-if="statusText"
+                :class="titleInvalid || saveState === 'error' ? 'text-red-400' : 'text-gray-500'"
+              >
+                {{ statusText }}
+              </span>
+            </div>
+            <button
+              v-if="saveState === 'error' && !titleInvalid"
+              type="button"
+              class="rounded border border-red-700/60 px-1.5 py-0.5 text-red-300 hover:bg-red-900/40"
+              @click="retrySave"
+            >
+              重试
+            </button>
+          </footer>
+        </template>
+
+        <div v-else class="flex flex-1 flex-col items-center justify-center gap-3 p-8 text-center">
+          <div
+            class="flex h-12 w-12 items-center justify-center rounded-xl border border-dashed border-gray-600 text-gray-500"
+          >
+            <svg
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.5"
+              class="h-6 w-6"
+              aria-hidden="true"
+            >
+              <path
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                d="M5 4h10l4 4v12H5zM15 4v4h4M8 12h8M8 16h5"
+              />
+            </svg>
+          </div>
+          <div>
+            <p class="text-sm text-gray-300">选择一条备忘录</p>
+            <p class="mt-1 text-xs text-gray-400">或新建一条，把图像、提示词和想法放在一起</p>
+          </div>
+          <button
+            type="button"
+            class="h-9 rounded-lg bg-blue-600 px-4 text-sm font-medium text-white hover:bg-blue-500"
+            @click="startNew"
+          >
+            新建备忘录
+          </button>
+        </div>
+      </main>
+    </div>
+
+    <MemoReferencePicker
+      :open="pickerOpen"
+      @close="pickerOpen = false"
+      @confirm="onPickerConfirm"
+    />
+
+    <TrashOverlay
+      :open="trashOpen"
+      title="备忘录回收站"
+      :items="trashed"
+      @close="trashOpen = false"
+      @restore-all="restoreAll"
+      @empty="emptyTrashConfirm"
+    >
+      <template #default="{ item }">
+        <MediaCard
+          variant="trash"
+          :item="item"
+          :content="item.plain_text"
+          :title="memoDisplayTitle(item)"
+          :sub-title="item.deleted_at ? `删除于 ${formatLocalTime(item.deleted_at)}` : ''"
+          :card-size="200"
+          @restore="restoreOne(item)"
+          @purge="purgeOne(item)"
+        />
+      </template>
+    </TrashOverlay>
+
+    <ConfirmDialog
+      :open="confirmState.open"
+      :title="confirmState.title"
+      :message="confirmState.message"
+      :danger="confirmState.danger"
+      @confirm="runConfirm"
+      @cancel="cancelConfirm"
+    />
+
+    <NestedDetailSlots />
+  </section>
+</template>
+
+<style scoped>
+.memo-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: #4b5563 #1f2937;
+  scrollbar-gutter: stable;
+  overscroll-behavior: contain;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .memo-scroll {
+    scroll-behavior: auto;
+  }
+}
+</style>
