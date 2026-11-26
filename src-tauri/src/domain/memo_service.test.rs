@@ -62,6 +62,19 @@ fn extract_refs_keeps_first_order_and_dedupes() {
 }
 
 #[test]
+fn image_height_parameter_is_ignored_by_ref_extraction() {
+    let (images, prompts) =
+        extract_refs("[[paim:image:img_1?h=240]] [[paim:prompt:pmt_1]] [[paim:image:img_2?h=720]]");
+    assert_eq!(images, vec!["img_1", "img_2"]);
+    assert_eq!(prompts, vec!["pmt_1"]);
+
+    let text = markdown_plain_text("正文 [[paim:image:img_1?h=240]] 结束");
+    assert!(text.contains("正文"));
+    assert!(text.contains("结束"));
+    assert!(!text.contains("[[paim:"));
+}
+
+#[test]
 fn create_and_update_rebuild_relations() {
     let (_dir, db) = setup();
     let conn = db.0.lock().unwrap();

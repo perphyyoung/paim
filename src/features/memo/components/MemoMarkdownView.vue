@@ -7,6 +7,7 @@ import { computed } from "vue";
 import {
   renderMemoMarkdown,
   type MemoImageRenderRef,
+  type MemoImageResizeRequest,
   type MemoPromptRenderRef,
 } from "../memoRender";
 
@@ -19,6 +20,7 @@ const props = defineProps<{
 const emit = defineEmits<{
   (e: "open-image", id: string): void;
   (e: "open-prompt", id: string): void;
+  (e: "resize-image", request: MemoImageResizeRequest): void;
   (e: "missing", message: string): void;
 }>();
 
@@ -29,6 +31,19 @@ const html = computed(() =>
 function onClick(event: MouseEvent) {
   const target = event.target as HTMLElement | null;
   if (!target) return;
+  const resizeButton = target.closest<HTMLElement>("[data-memo-resize-image]");
+  if (resizeButton) {
+    const rect = resizeButton.getBoundingClientRect();
+    const rawHeight = resizeButton.dataset.memoImageHeight ?? "";
+    emit("resize-image", {
+      id: resizeButton.dataset.memoResizeImage ?? "",
+      occurrence: Number(resizeButton.dataset.memoImageIndex ?? "0"),
+      run: resizeButton.dataset.memoImageRun ?? "",
+      height: rawHeight === "" ? null : Number(rawHeight),
+      rect: { x: rect.x, y: rect.y, width: rect.width, height: rect.height, bottom: rect.bottom },
+    });
+    return;
+  }
   const imageButton = target.closest<HTMLElement>("[data-memo-open-image]");
   if (imageButton) {
     emit("open-image", imageButton.dataset.memoOpenImage ?? "");
@@ -214,13 +229,18 @@ function onClick(event: MouseEvent) {
   top: 0.5rem;
   right: 0.5rem;
   z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   inline-size: 1.75rem;
   block-size: 1.75rem;
+  padding: 0;
   border: 1px solid rgb(255 255 255 / 0.2);
   border-radius: 9999px;
   background: rgb(0 0 0 / 0.55);
   color: #fff;
   font-size: 0.875rem;
+  line-height: 1;
   box-shadow: 0 4px 12px rgb(0 0 0 / 0.3);
   opacity: 0;
   pointer-events: none;
@@ -246,6 +266,15 @@ function onClick(event: MouseEvent) {
 .memo-md :deep(.memo-ref-open:focus-visible) {
   outline: 2px solid #60a5fa;
   outline-offset: 2px;
+}
+
+.memo-md :deep(.memo-image-height) {
+  top: 2.5rem;
+}
+
+.memo-md :deep(.memo-image-height svg) {
+  inline-size: 1em;
+  block-size: 1em;
 }
 
 .memo-md :deep(.memo-prompt-card) {

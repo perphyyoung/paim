@@ -1,7 +1,7 @@
 //! 备忘录领域服务。
 //!
 //! 正文是 Markdown 源（`content_md`），引用由其中的自定义占位符派生：
-//! - 图像：`[[paim:image:<id>]]`
+//! - 图像：`[[paim:image:<id>]]`，可选 `?h=<px>` 指定同行图像高度
 //! - 提示词：`[[paim:prompt:<id>]]`
 //!
 //! 占位符不借用 Markdown 图片/链接语法；显示名由前端按 id 从库里取。
@@ -399,7 +399,8 @@ fn relation_ids(
 fn placeholder_regex() -> &'static regex::Regex {
     static RE: OnceLock<regex::Regex> = OnceLock::new();
     RE.get_or_init(|| {
-        regex::Regex::new(r"\[\[paim:(image|prompt):([A-Za-z0-9_]+)\]\]").expect("占位符正则")
+        regex::Regex::new(r"\[\[paim:(image|prompt):([A-Za-z0-9_]+)(?:\?h=\d+)?\]\]")
+            .expect("占位符正则")
     })
 }
 
@@ -426,7 +427,8 @@ pub fn extract_refs(content_md: &str) -> (Vec<String>, Vec<String>) {
 fn ref_regex() -> &'static regex::Regex {
     static RE: OnceLock<regex::Regex> = OnceLock::new();
     RE.get_or_init(|| {
-        regex::Regex::new(r"\[\[paim:(image|prompt):[A-Za-z0-9_]+\]\]").expect("引用占位符正则")
+        regex::Regex::new(r"\[\[paim:(image|prompt):[A-Za-z0-9_]+(?:\?h=\d+)?\]\]")
+            .expect("引用占位符正则")
     })
 }
 

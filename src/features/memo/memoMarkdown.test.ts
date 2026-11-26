@@ -4,8 +4,12 @@ import {
   buildMemoRefBlock,
   buildPromptSnippet,
   extractMemoRefs,
+  getImageGroupHeight,
+  getImageOccurrences,
+  IMAGE_HEIGHT,
   insertAtCursor,
   memoDisplayTitle,
+  setImageGroupHeight,
   type MemoPickerItem,
 } from "./memoMarkdown";
 
@@ -58,6 +62,43 @@ describe("buildMemoRefBlock", () => {
 
   it("空数组返回空块", () => {
     expect(buildMemoRefBlock([])).toBe("");
+  });
+});
+
+describe("image height", () => {
+  const content = "A [[paim:image:img_1]] [[paim:image:img_2]]\n\n[[paim:image:img_3]]";
+
+  it("解析高度参数但提取引用 id 时忽略", () => {
+    const parameterized = "[[paim:image:img_1?h=240]] [[paim:prompt:pmt_1]]";
+    expect(extractMemoRefs(parameterized)).toEqual({
+      imageIds: ["img_1"],
+      promptIds: ["pmt_1"],
+    });
+    expect(getImageOccurrences(parameterized)[0].height).toBe(240);
+  });
+
+  it("空格分隔的连续图像属于同一行", () => {
+    const occurrences = getImageOccurrences(content);
+    expect(occurrences.map((item) => item.run)).toEqual(["img-run-0", "img-run-0", "img-run-1"]);
+  });
+
+  it("调整一行时同行图像一起写入高度", () => {
+    const updated = setImageGroupHeight(content, 0, 240);
+    expect(updated).toBe(
+      "A [[paim:image:img_1?h=240]] [[paim:image:img_2?h=240]]\n\n[[paim:image:img_3]]",
+    );
+    expect(getImageGroupHeight(updated, 1)).toBe(240);
+    expect(getImageGroupHeight(updated, 2)).toBeNull();
+  });
+
+  it("重置只移除该行高度参数", () => {
+    const updated = setImageGroupHeight(content, 0, 240);
+    expect(setImageGroupHeight(updated, 1, null)).toBe(content);
+  });
+
+  it("高度裁剪到允许范围并吸附步长", () => {
+    expect(getImageOccurrences("[[paim:image:img_1?h=9999]]")[0].height).toBe(IMAGE_HEIGHT.max);
+    expect(getImageOccurrences("[[paim:image:img_1?h=1]]")[0].height).toBe(IMAGE_HEIGHT.min);
   });
 });
 

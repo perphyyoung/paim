@@ -3,11 +3,12 @@
  *
  * - 原始 HTML 关闭（markdown-it `html: false`），不执行用户输入的标签；
  * - 渲染后再经 DOMPurify 清洗（`v-html` 的必经步骤）；
- * - `[[paim:image:<id>]]` / `[[paim:prompt:<id>]]` 在 inline rule 里换成图片 / 提示词卡片；
+ * - `[[paim:image:<id>]]`（可选 `?h=<px>`）/ `[[paim:prompt:<id>]]` 在 inline rule 里换成图片 / 提示词卡片；
  * - 目标缺失或已软删时输出 `memo-missing`，由页面置灰并拦截点击。
  */
 import DOMPurify from "dompurify";
 import MarkdownIt from "markdown-it";
+import { clampImageHeight, getImageOccurrences } from "./memoMarkdown";
 
 export interface MemoImageRenderRef {
   id: string;
@@ -26,6 +27,19 @@ export interface MemoPromptRenderRef {
 export interface MemoRenderEnv {
   images: Record<string, MemoImageRenderRef>;
   prompts: Record<string, MemoPromptRenderRef>;
+}
+
+export interface MemoImageResizeRequest {
+  id: string;
+  occurrence: number;
+  run: string;
+  height: number | null;
+  rect: { x: number; y: number; width: number; height: number; bottom: number };
+}
+
+interface MemoRenderInternalEnv extends MemoRenderEnv {
+  imageOccurrence: number;
+  imageRuns: string[];
 }
 
 const md = new MarkdownIt({
@@ -57,7 +71,17 @@ function openDetailButton(kind: "image" | "prompt", id: string, name: string): s
   return `<button type="button" class="memo-ref-open icon-open-detail" ${attr}="${escapeHtml(id)}" aria-label="${label}：${escapeHtml(name)}" title="${label}"></button>`;
 }
 
-const REF_RE = /^\[\[paim:(image|prompt):([A-Za-z0-9_]+)\]\]/;
+function resizeImageButton(
+  id: string,
+  name: string,
+  occurrence: number,
+  run: string,
+  height: number | null,
+): string {
+  return `<button type="button" class="memo-ref-open memo-image-height" data-memo-resize-image="${escapeHtml(id)}" data-memo-image-index="${occurrence}" data-memo-image-run="${escapeHtml(run)}" data-memo-image-height="${height ?? ""}" aria-label="调整图像高度：${escapeHtml(name)}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" class="h-4 w-4" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M8 7h8M8 17h8M12 3v18m0-18l-3 3m3-3 3 3m-3 15-3-3m3 3 3-3" /></svg></button>`;
+}
+
+const REF_RE = /^\[\[paim:(image|prompt):([A-Za-z0-9_]+)(?:\?h=(\d+))?\]\]/;
 
 // 必须在 text 之前识别，否则 `[[...]]` 会被普通文本规则吃掉。
 md.inline.ruler.before("text", "paim_ref", (state, silent) => {
@@ -68,18 +92,46 @@ md.inline.ruler.before("text", "paim_ref", (state, silent) => {
   if (!match) return false;
   if (silent) return true;
   const token = state.push("paim_ref", "", 0);
-  token.meta = { kind: match[1] === "image" ? "image" : "prompt", id: match[2] };
+  const kind = match[1] === "image" ? "image" : "prompt";
+  if (kind === "image") {
+    const env = (state as unknown as { env: MemoRenderInternalEnv }).env;
+    const occurrence = env.imageOccurrence++;
+    const rawHeight = match[3] === undefined ? null : Number(match[3]);
+    token.meta = {
+      kind,
+      id: match[2],
+      occurrence,
+      run: env.imageRuns[occurrence] ?? `img-run-${occurrence}`,
+      height:
+        rawHeight === null || !Number.isFinite(rawHeight) ? null : clampImageHeight(rawHeight),
+    };
+  } else {
+    token.meta = { kind, id: match[2] };
+  }
   state.pos += match[0].length;
   return true;
 });
 
 md.renderer.rules.paim_ref = (tokens, idx, options, env) => {
-  const meta = tokens[idx].meta as { kind: "image" | "prompt"; id: string };
+  const meta = tokens[idx].meta as {
+    kind: "image" | "prompt";
+    id: string;
+    occurrence?: number;
+    run?: string;
+    height?: number | null;
+  };
   const refEnv = env as unknown as MemoRenderEnv;
   if (meta.kind === "image") {
     const ref = refEnv.images[meta.id];
     if (!ref || ref.is_deleted) return '<span class="memo-missing">图像已删除</span>';
-    return `<figure class="memo-image-card"><img src="${escapeHtml(ref.src)}" alt="${escapeHtml(ref.file_name)}" class="memo-image" loading="lazy" decoding="async">${openDetailButton("image", meta.id, ref.file_name)}</figure>`;
+    const occurrence = meta.occurrence ?? 0;
+    const run = meta.run ?? `img-run-${occurrence}`;
+    const height = meta.height ?? null;
+    const style = height === null ? "" : ` style="height:${height}px;max-height:none"`;
+    const controls =
+      resizeImageButton(meta.id, ref.file_name, occurrence, run, height) +
+      openDetailButton("image", meta.id, ref.file_name);
+    return `<figure class="memo-image-card"><img src="${escapeHtml(ref.src)}" alt="${escapeHtml(ref.file_name)}" class="memo-image" loading="lazy" decoding="async"${style}>${controls}</figure>`;
   }
   const ref = refEnv.prompts[meta.id];
   if (!ref || ref.is_deleted) return '<span class="memo-missing">提示词已删除</span>';
@@ -90,8 +142,22 @@ md.renderer.rules.paim_ref = (tokens, idx, options, env) => {
 
 /** 渲染并清洗。调用方把结果交给 `v-html`。 */
 export function renderMemoMarkdown(content: string, env: MemoRenderEnv): string {
-  const html = md.render(content, env as unknown as Record<string, unknown>);
+  const internalEnv: MemoRenderInternalEnv = {
+    ...env,
+    imageOccurrence: 0,
+    imageRuns: getImageOccurrences(content).map((item) => item.run),
+  };
+  const html = md.render(content, internalEnv as unknown as Record<string, unknown>);
   return DOMPurify.sanitize(html, {
-    ADD_ATTR: ["data-memo-open-image", "data-memo-open-prompt", "loading", "decoding"],
+    ADD_ATTR: [
+      "data-memo-open-image",
+      "data-memo-open-prompt",
+      "data-memo-resize-image",
+      "data-memo-image-index",
+      "data-memo-image-run",
+      "data-memo-image-height",
+      "loading",
+      "decoding",
+    ],
   });
 }

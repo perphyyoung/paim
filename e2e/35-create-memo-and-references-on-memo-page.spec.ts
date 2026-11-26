@@ -85,6 +85,42 @@ test("新建备忘录并引用图像与提示词", async ({ page, app }) => {
   await expect(promptCard).toContainText(promptContent);
   await expect(page.getByRole("link", { name: promptId, exact: true })).toHaveCount(0);
 
+  // 同一行的两张图共用一个高度：调整任意一张，两张必须等高且占位符都写入 ?h=240。
+  const resizeButton = page.getByRole("button", {
+    name: `调整图像高度：${fileNames[0]}`,
+    exact: true,
+  });
+  await expect(resizeButton).toHaveCSS("opacity", "0");
+  await savedImages[0].hover();
+  await expect(resizeButton).toHaveCSS("opacity", "1");
+  await resizeButton.click();
+  const heightPanel = page.getByRole("group", { name: "图像高度" });
+  await expect(heightPanel).toBeVisible();
+  await page.getByRole("slider", { name: "图像高度" }).evaluate((el) => {
+    const input = el as HTMLInputElement;
+    input.value = "240";
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  for (const savedImage of savedImages) await expect(savedImage).toHaveCSS("height", "240px");
+  await page.getByRole("button", { name: "关闭图像高度面板", exact: true }).click();
+
+  await expect
+    .poll(async () => {
+      const ids = await invokeCommand<string[]>(page, "list_memo_ids", {
+        query: {
+          offset: 0,
+          limit: 10,
+          search: title,
+          search_mode: "Substring",
+          sort: "updatedAt",
+          desc: true,
+        },
+      });
+      const memo = await invokeCommand<MemoDetailForAssert>(page, "get_memo", { id: ids[0] });
+      return (memo.memo.content_md.match(/\[\[paim:image:[A-Za-z0-9_]+\?h=240\]\]/g) ?? []).length;
+    })
+    .toBe(2);
+
   const memoIds = await invokeCommand<string[]>(page, "list_memo_ids", {
     query: {
       offset: 0,
@@ -98,9 +134,12 @@ test("新建备忘录并引用图像与提示词", async ({ page, app }) => {
   expect(memoIds.length, "库内应只有一条目标备忘录").toBe(1);
   const detail = await invokeCommand<MemoDetailForAssert>(page, "get_memo", { id: memoIds[0] });
   for (const imageId of imageIds) {
-    expect(detail.memo.content_md).toContain(`[[paim:image:${imageId}]]`);
+    expect(detail.memo.content_md).toContain(imageId);
     expect(detail.images.map((item) => item.source_id)).toContain(imageId);
   }
+  expect(
+    (detail.memo.content_md.match(/\[\[paim:image:[A-Za-z0-9_]+\?h=240\]\]/g) ?? []).length,
+  ).toBe(2);
   expect(detail.memo.content_md).toContain(`[[paim:prompt:${promptId}]]`);
   expect(detail.prompts.map((item) => item.source_id)).toContain(promptId);
 

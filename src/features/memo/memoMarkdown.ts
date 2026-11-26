@@ -7,7 +7,10 @@
  * 显示名不写进正文，渲染时按 id 从库里取（改名 / 合并后不过期）。
  */
 
-const REF_PATTERN = /\[\[paim:(image|prompt):([A-Za-z0-9_]+)\]\]/g;
+export const IMAGE_HEIGHT = { min: 120, max: 720, step: 20, default: 420 } as const;
+
+const REF_PATTERN = /\[\[paim:(image|prompt):([A-Za-z0-9_]+)(?:\?h=(\d+))?\]\]/g;
+const IMAGE_REF_PATTERN = /\[\[paim:image:([A-Za-z0-9_]+)(?:\?h=(\d+))?\]\]/g;
 
 export interface MemoRefs {
   imageIds: string[];
@@ -47,8 +50,76 @@ export function extractMemoRefs(content: string): MemoRefs {
   return { imageIds, promptIds };
 }
 
+export interface MemoImageOccurrence {
+  id: string;
+  height: number | null;
+  start: number;
+  end: number;
+  full: string;
+  run: string;
+}
+
+export function clampImageHeight(value: number): number {
+  const rounded = Math.round(value / IMAGE_HEIGHT.step) * IMAGE_HEIGHT.step;
+  return Math.min(IMAGE_HEIGHT.max, Math.max(IMAGE_HEIGHT.min, rounded));
+}
+
+function formatImageSnippet(id: string, height: number | null): string {
+  return height === null
+    ? `[[paim:image:${id}]]`
+    : `[[paim:image:${id}?h=${clampImageHeight(height)}]]`;
+}
+
+/** 同一段落里仅用空格 / 制表符分隔的连续图像算同一行。 */
+export function getImageOccurrences(content: string): MemoImageOccurrence[] {
+  const matches = Array.from(content.matchAll(IMAGE_REF_PATTERN));
+  let run = -1;
+  let previousEnd = -1;
+  return matches.map((match, index) => {
+    const start = match.index ?? 0;
+    const end = start + match[0].length;
+    if (index === 0 || !/^[ \t]*$/.test(content.slice(previousEnd, start))) run += 1;
+    previousEnd = end;
+    const rawHeight = match[2] === undefined ? null : Number(match[2]);
+    return {
+      id: match[1],
+      height:
+        rawHeight === null || !Number.isFinite(rawHeight) ? null : clampImageHeight(rawHeight),
+      start,
+      end,
+      full: match[0],
+      run: `img-run-${run}`,
+    };
+  });
+}
+
+export function getImageGroupHeight(content: string, occurrence: number): number | null {
+  const occurrences = getImageOccurrences(content);
+  const target = occurrences[occurrence];
+  if (!target) return null;
+  const group = occurrences.filter((item) => item.run === target.run);
+  return group.find((item) => item.height !== null)?.height ?? null;
+}
+
+/** 同一行图像共用高度；替换时从后往前，避免前面的偏移影响后面的索引。 */
+export function setImageGroupHeight(
+  content: string,
+  occurrence: number,
+  height: number | null,
+): string {
+  const occurrences = getImageOccurrences(content);
+  const target = occurrences[occurrence];
+  if (!target) return content;
+  let result = content;
+  for (const item of occurrences.filter((item) => item.run === target.run).reverse()) {
+    const replacement = formatImageSnippet(item.id, height);
+    result = result.slice(0, item.start) + replacement + result.slice(item.end);
+  }
+  return result;
+}
+
 export function buildImageSnippet(id: string): string {
-  return `[[paim:image:${id}]]`;
+  return formatImageSnippet(id, null);
 }
 
 export function buildPromptSnippet(id: string): string {

@@ -22,11 +22,19 @@ import MemoMarkdownView from "@/features/memo/components/MemoMarkdownView.vue";
 import MemoReferencePicker from "@/features/memo/components/MemoReferencePicker.vue";
 import {
   buildMemoRefBlock,
+  clampImageHeight,
+  getImageGroupHeight,
+  IMAGE_HEIGHT,
   insertAtCursor,
   memoDisplayTitle,
+  setImageGroupHeight,
   type MemoPickerItem,
 } from "@/features/memo/memoMarkdown";
-import type { MemoImageRenderRef, MemoPromptRenderRef } from "@/features/memo/memoRender";
+import type {
+  MemoImageRenderRef,
+  MemoImageResizeRequest,
+  MemoPromptRenderRef,
+} from "@/features/memo/memoRender";
 import { relativePathToAssetUrl } from "@/utils/assetUrl";
 import { formatLocalTime } from "@/utils/date";
 import {
@@ -148,6 +156,27 @@ const titleTouched = ref(false);
 const textareaEl = ref<HTMLTextAreaElement | null>(null);
 const detailEl = ref<HTMLElement | null>(null);
 
+interface ImageHeightPanelState {
+  occurrence: number;
+  x: number;
+  y: number;
+  bottom: number;
+  height: number;
+}
+const imageHeightPanel = ref<ImageHeightPanelState | null>(null);
+const imageHeightPanelStyle = computed(() => {
+  const panel = imageHeightPanel.value;
+  if (!panel) return {};
+  const width = 260;
+  const height = 88;
+  const viewportWidth = typeof window === "undefined" ? 1024 : window.innerWidth;
+  const viewportHeight = typeof window === "undefined" ? 768 : window.innerHeight;
+  const left = Math.max(8, Math.min(panel.x, viewportWidth - width - 8));
+  const below = panel.bottom + 8;
+  const top = below + height > viewportHeight ? Math.max(8, panel.y - height - 8) : below;
+  return { left: `${left}px`, top: `${top}px`, width: `${width}px` };
+});
+
 type SaveState = "idle" | "pending" | "saving" | "saved" | "error";
 const SAVE_DELAY_MS = 600;
 const saveState = ref<SaveState>("idle");
@@ -268,6 +297,7 @@ async function openMemo(id: string) {
   detailLoading.value = true;
   suppressAutoSave = true;
   titleTouched.value = false;
+  imageHeightPanel.value = null;
   editView.value = defaultEditView();
   try {
     detail.value = await commands.getMemo(id);
@@ -307,6 +337,7 @@ async function startNewNow() {
   saving = false;
   suppressAutoSave = true;
   titleTouched.value = false;
+  imageHeightPanel.value = null;
   detail.value = null;
   selectedId.value = null;
   editing.value = true;
@@ -463,6 +494,33 @@ async function onPickerConfirm(picked: MemoPickerItem[]) {
 
 function onMissing(message: string) {
   showToast(message, "warning");
+}
+
+function openImageHeightPanel(request: MemoImageResizeRequest) {
+  if (!editing.value) return;
+  imageHeightPanel.value = {
+    occurrence: request.occurrence,
+    x: request.rect.x,
+    y: request.rect.y,
+    bottom: request.rect.bottom,
+    height: getImageGroupHeight(draftContent.value, request.occurrence) ?? IMAGE_HEIGHT.default,
+  };
+}
+
+function onImageHeightInput(event: Event) {
+  const panel = imageHeightPanel.value;
+  if (!panel) return;
+  const value = Number((event.target as HTMLInputElement).value);
+  const height = clampImageHeight(value);
+  draftContent.value = setImageGroupHeight(draftContent.value, panel.occurrence, height);
+  panel.height = height;
+}
+
+function resetImageHeight() {
+  const panel = imageHeightPanel.value;
+  if (!panel) return;
+  draftContent.value = setImageGroupHeight(draftContent.value, panel.occurrence, null);
+  panel.height = IMAGE_HEIGHT.default;
 }
 
 function openImage(id: string) {
@@ -1048,6 +1106,7 @@ onUnmounted(() => {
                       :prompts="promptRefs"
                       @open-image="openImage"
                       @open-prompt="openPrompt"
+                      @resize-image="openImageHeightPanel"
                       @missing="onMissing"
                     />
                   </div>
@@ -1075,6 +1134,7 @@ onUnmounted(() => {
                       :prompts="promptRefs"
                       @open-image="openImage"
                       @open-prompt="openPrompt"
+                      @resize-image="openImageHeightPanel"
                       @missing="onMissing"
                     />
                   </div>
@@ -1090,6 +1150,7 @@ onUnmounted(() => {
                   :prompts="promptRefs"
                   @open-image="openImage"
                   @open-prompt="openPrompt"
+                  @resize-image="openImageHeightPanel"
                   @missing="onMissing"
                 />
               </div>
@@ -1159,6 +1220,56 @@ onUnmounted(() => {
           </button>
         </div>
       </main>
+    </div>
+
+    <div
+      v-if="editing && imageHeightPanel"
+      role="group"
+      aria-label="图像高度"
+      class="fixed z-40 rounded-lg border border-white/10 bg-gray-900/85 p-3 shadow-xl backdrop-blur-sm"
+      :style="imageHeightPanelStyle"
+      @keydown.esc="imageHeightPanel = null"
+    >
+      <div class="flex items-center gap-2">
+        <label
+          :for="`memo-image-height-${imageHeightPanel.occurrence}`"
+          class="text-xs font-medium text-gray-300"
+        >
+          图像高度
+        </label>
+        <button
+          type="button"
+          class="ml-auto rounded px-1 text-xs text-gray-400 hover:text-gray-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+          @click="resetImageHeight"
+        >
+          重置为默认
+        </button>
+        <button
+          type="button"
+          class="flex h-6 w-6 items-center justify-center rounded text-gray-400 hover:bg-gray-700 hover:text-gray-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+          aria-label="关闭图像高度面板"
+          title="关闭"
+          @click="imageHeightPanel = null"
+        >
+          ✕
+        </button>
+      </div>
+      <div class="mt-2 flex items-center gap-2">
+        <input
+          :id="`memo-image-height-${imageHeightPanel.occurrence}`"
+          type="range"
+          class="min-w-0 flex-1 accent-blue-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+          :min="IMAGE_HEIGHT.min"
+          :max="IMAGE_HEIGHT.max"
+          :step="IMAGE_HEIGHT.step"
+          :value="imageHeightPanel.height"
+          :aria-valuetext="`${imageHeightPanel.height} 像素`"
+          @input="onImageHeightInput"
+        />
+        <output class="w-14 text-right text-xs tabular-nums text-gray-300">
+          {{ imageHeightPanel.height }}px
+        </output>
+      </div>
     </div>
 
     <MemoReferencePicker
