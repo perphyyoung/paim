@@ -6,6 +6,7 @@ export interface ConfirmOptions {
   title?: string;
   confirmText?: string;
   danger?: boolean;
+  warning?: boolean;
 }
 
 export function useConfirm() {
@@ -14,6 +15,7 @@ export function useConfirm() {
   const confirmMessage = ref("");
   const confirmText = ref("确定");
   const confirmDanger = ref(false);
+  const confirmWarning = ref(false);
   let callback: (() => void | Promise<void>) | null = null;
 
   /** 弹出确认框；onConfirm 可为异步。 */
@@ -24,6 +26,7 @@ export function useConfirm() {
     if (options?.confirmText) confirmText.value = options.confirmText;
     else confirmText.value = "确定";
     confirmDanger.value = options?.danger ?? false;
+    confirmWarning.value = !confirmDanger.value && (options?.warning ?? false);
     callback = onConfirm ?? null;
     confirmOpen.value = true;
   }
@@ -46,6 +49,7 @@ export function useConfirm() {
     confirmMessage,
     confirmText,
     confirmDanger,
+    confirmWarning,
     ask,
     cancelConfirm,
     confirmAction,

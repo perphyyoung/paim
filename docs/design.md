@@ -22,7 +22,7 @@
 
 1. **蓝只用于正向确认动作**；取消/关闭/退出一律中性描边，禁用蓝色实心。
 2. **红只用于破坏性动作**，且必须前置 danger 确认弹窗（`ConfirmDialog` / `InlineDialog` 的 `danger`），确认键为红实心。
-3. **绿=安全、琥珀=收藏**，只表达状态，不做按钮主色。
+3. **绿=安全、琥珀=收藏/警告状态**；琥珀只在「警告确认」按钮上作为动作色，且必须配明确后果文案。
 
 ## 二、颜色
 
@@ -34,6 +34,7 @@
 | -------------------- | ---------- | ---------------------------- |
 | 正向确认（Primary）  | 蓝色实心   | 保存、新建、导入、确定、提交 |
 | 退出/取消（Neutral） | 中性描边   | 取消、关闭、退出、返回       |
+| 警告确认（Warning）  | 琥珀实心   | 保存会使向量失效             |
 | 破坏性（Danger）     | 红色       | 删除、移除、清空、彻底删除   |
 | 状态展示             | 绿/红/琥珀 | 安全、敏感、收藏、标签 chip  |
 
@@ -52,6 +53,14 @@
     ```html
     <button class="rounded-lg border border-gray-600 px-4 py-2 text-sm text-gray-200 transition-colors hover:bg-gray-700" />
     ```
+
+1. Warning — 琥珀实心（警告确认）
+
+   - 非破坏性但会造成可恢复代价的确认键使用琥珀实心，配深色文字保证对比度：
+    ```html
+    <button class="rounded-lg bg-amber-500 px-4 py-2 text-sm font-medium text-gray-900 transition-colors hover:bg-amber-500" />
+    ```
+   - 必须在弹窗文案里写明后果，不允许只靠颜色表达警告。
 
 1. Danger — 红色（破坏性）
 

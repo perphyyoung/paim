@@ -12,12 +12,14 @@ withDefaults(
     message?: string;
     confirmText?: string;
     danger?: boolean;
+    warning?: boolean;
   }>(),
   {
     title: "确认",
     message: "",
     confirmText: "确定",
     danger: false,
+    warning: false,
   },
 );
 
@@ -58,8 +60,14 @@ const emit = defineEmits<{
           </button>
           <button
             type="button"
-            class="rounded-lg py-2 text-sm text-white transition-colors"
-            :class="danger ? 'bg-red-600 hover:bg-red-500' : 'bg-blue-600 hover:bg-blue-500'"
+            class="rounded-lg py-2 text-sm transition-colors"
+            :class="
+              danger
+                ? 'bg-red-600 text-white hover:bg-red-500'
+                : warning
+                  ? 'bg-amber-500 text-gray-900 hover:bg-amber-400'
+                  : 'bg-blue-600 text-white hover:bg-blue-500'
+            "
             @click="emit('confirm')"
           >
             {{ confirmText }}

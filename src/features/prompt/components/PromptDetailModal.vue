@@ -364,7 +364,7 @@ async function saveFields() {
     if (oldCanon !== newCanon) {
       ask(
         "提示词内容已修改了非空白字符，保存后需要在设置页手动增量索引，是否确认保存？",
-        { title: "确认保存", confirmText: "保存" },
+        { title: "确认保存", confirmText: "保存", warning: true },
         () => persistFields(p.id, nextTitle, nextContent, nextTranslate, nextNote),
       );
       return;
@@ -682,6 +682,7 @@ const {
   confirmMessage,
   confirmText: deleteConfirmText,
   confirmDanger,
+  confirmWarning,
   ask,
   cancelConfirm,
   confirmAction,
@@ -1250,6 +1251,7 @@ async function onPickerImported() {
     :message="confirmMessage"
     :confirm-text="deleteConfirmText"
     :danger="confirmDanger"
+    :warning="confirmWarning"
     @confirm="confirmAction"
     @cancel="cancelConfirm"
   />

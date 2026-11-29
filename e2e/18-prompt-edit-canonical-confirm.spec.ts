@@ -103,7 +103,10 @@ test("已索引提示词实质修改：弹确认框，取消留编辑态不写�
   await expect(confirm).toBeVisible({ timeout: 5_000 });
   await expect(confirm.getByText("已修改了非空白字符")).toBeVisible();
   await expect(confirm.getByText("手动增量索引")).toBeVisible();
-  e2eLog.info("[step] 实质修改弹出确认框");
+  await expect(confirm.getByRole("button", { name: "保存", exact: true })).toHaveClass(
+    /bg-amber-500/,
+  );
+  e2eLog.info("[step] 实质修改弹出确认框，确认按钮为警告色");
 
   // 取消：确认框关闭、留在编辑态、输入保留、未写库（向量计数不变、标志仍蓝）
   await confirm.getByRole("button", { name: "取消" }).click();
