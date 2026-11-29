@@ -890,7 +890,7 @@ onUnmounted(() => {
             <div>
               <p class="text-sm text-gray-300">还没有备忘录</p>
               <p class="mt-1 text-xs text-gray-400">
-                点击列表底部 + 新建，把图像、提示词和想法放在一起
+                点击列表底部 + 新建
               </p>
             </div>
           </div>
