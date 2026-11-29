@@ -14,5 +14,7 @@ export default defineConfig({
   test: {
     include: ["src/**/*.test.ts"],
     environment: "node",
+    // setupFiles 在每个测试文件前运行：顶层读取 localStorage 的模块导入前就有内存 stub。
+    setupFiles: ["src/test/setupLocalStorage.ts"],
   },
 });
