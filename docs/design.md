@@ -359,7 +359,8 @@ showToast(message, type?, duration?); // type 默认 "info"；duration 缺省按
 
 - 页面外壳与另外两个主页一致：`px-6 pt-3 pb-4`，顶部单行工具栏，下面是 `rounded-lg border border-gray-700 bg-gray-800` 双栏面板。
 - 左侧称「备忘录列表」，右侧称「备忘录详情」；术语定义见 `通用语言.md`。
-- 备忘录列表占 `w-[clamp(260px,22vw,340px)]`，备忘录详情占 `min-w-0 flex-1`；两侧滚动容器加 `min-h-0`、`overscroll-behavior: contain`、`scrollbar-gutter: stable`。
+- 备忘录列表展开占 `w-[clamp(260px,22vw,340px)]`，收起占 `w-16`；备忘录详情占 `min-w-0 flex-1`。两侧滚动容器加 `min-h-0`、`overscroll-behavior: contain`、`scrollbar-gutter: stable`。
+- 备忘录列表顶部的收起按钮用原生 `<button>`：`aria-expanded` 表达展开状态，`aria-controls` 指向列表滚动区；收起态只显示首图，标题 / 复选框 / 星标 / 标签行不渲染，批量选择自动退出。宽度过渡 120ms，`prefers-reduced-motion` 下取消。
 - 备忘录列表项固定四部分：复选框、首图、标题、星标；正文摘要不显示，标题下第二行留空供后续放标签，引用统计与更新时间移到备忘录详情底部状态栏右侧。
 - 顶部工具栏固定顺序：新建 / 搜索 / 回收站 / 排序；总条数只显示在搜索 placeholder，不另占一格。
 - 右侧 header 固定 `h-14 px-8`：标题输入在左，工具栏在右；工具栏顺序为视图组 / 添加引用 / 收藏 / 删除，不随查看 / 编辑切换布局。

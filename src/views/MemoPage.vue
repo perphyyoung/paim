@@ -48,6 +48,7 @@ const PAGE_SIZE = 100;
 const SORT_KEY = "memo.sortBy";
 const SORT_DESC_KEY = "memo.sortDesc";
 const REGEX_KEY = "paim.search.regex.memo";
+const LIST_COLLAPSED_KEY = "memo.listCollapsed";
 
 const SORT_OPTIONS = [
   { value: "updatedAt", label: "更新时间" },
@@ -68,7 +69,14 @@ const keyword = ref("");
 const regexMode = ref(readLocalStorageBoolean(REGEX_KEY, false));
 const sortBy = ref(readLocalStorageString(SORT_KEY, "updatedAt", { emptyAsFallback: true }));
 const sortDesc = ref(readLocalStorageBoolean(SORT_DESC_KEY, true));
+const listCollapsed = ref(readLocalStorageBoolean(LIST_COLLAPSED_KEY, false));
 const listEl = ref<HTMLElement | null>(null);
+
+function toggleListCollapsed() {
+  listCollapsed.value = !listCollapsed.value;
+  writeLocalStorageBoolean(LIST_COLLAPSED_KEY, listCollapsed.value);
+  if (listCollapsed.value) batch.exitBatch();
+}
 
 let loadSeq = 0;
 let searchTimer: ReturnType<typeof setTimeout> | undefined;
@@ -754,9 +762,39 @@ onUnmounted(() => {
     <div class="flex min-h-0 flex-1 overflow-hidden rounded-lg border border-gray-700 bg-gray-800">
       <aside
         aria-label="备忘录列表"
-        class="flex w-[clamp(260px,22vw,340px)] shrink-0 flex-col border-r border-gray-700"
+        :class="[
+          'flex shrink-0 flex-col border-r border-gray-700 transition-[inline-size] duration-[120ms] motion-reduce:transition-none',
+          listCollapsed ? 'w-16' : 'w-[clamp(260px,22vw,340px)]',
+        ]"
       >
         <div
+          class="flex h-9 shrink-0 items-center justify-center border-b border-gray-700"
+          :class="listCollapsed ? 'px-1' : 'justify-end px-2'"
+        >
+          <button
+            type="button"
+            class="flex h-7 w-7 items-center justify-center rounded text-gray-400 transition-colors hover:bg-gray-700 hover:text-gray-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+            :aria-label="listCollapsed ? '展开备忘录列表' : '收起备忘录列表'"
+            :aria-expanded="!listCollapsed"
+            aria-controls="memo-list-scroll"
+            @click="toggleListCollapsed"
+          >
+            <svg
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.8"
+              class="h-4 w-4 transition-transform duration-[120ms] motion-reduce:transition-none"
+              :class="listCollapsed ? 'rotate-180' : ''"
+              aria-hidden="true"
+            >
+              <path stroke-linecap="round" stroke-linejoin="round" d="M15 18l-6-6 6-6" />
+            </svg>
+          </button>
+        </div>
+
+        <div
+          id="memo-list-scroll"
           ref="listEl"
           class="memo-scroll min-h-0 flex-1 overflow-y-auto"
           role="list"
@@ -828,8 +866,11 @@ onUnmounted(() => {
               :key="memo.id"
               role="listitem"
               tabindex="0"
-              class="group relative flex cursor-pointer gap-3 border-b border-gray-700/60 px-3 py-3 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-500"
-              :class="selectedId === memo.id ? 'bg-gray-700/60' : 'hover:bg-gray-700/40'"
+              class="group relative flex cursor-pointer border-b border-gray-700/60 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-500"
+              :class="[
+                listCollapsed ? 'justify-center px-2 py-2' : 'gap-3 px-3 py-3',
+                selectedId === memo.id ? 'bg-gray-700/60' : 'hover:bg-gray-700/40',
+              ]"
               :aria-current="selectedId === memo.id ? 'true' : undefined"
               @click="batch.onCardClick($event, index, memo.id)"
               @mousedown="batch.onCardMouseDown"
@@ -842,6 +883,7 @@ onUnmounted(() => {
                 aria-hidden="true"
               ></span>
               <input
+                v-if="!listCollapsed"
                 type="checkbox"
                 class="mt-1.5 h-4 w-4 shrink-0 cursor-pointer accent-blue-500 transition-opacity"
                 :class="
@@ -863,6 +905,7 @@ onUnmounted(() => {
               <div
                 v-else
                 class="flex h-10 w-10 shrink-0 items-center justify-center rounded-md border border-gray-700 bg-gray-900/50 text-gray-500"
+                title="首图占位"
               >
                 <svg
                   viewBox="0 0 24 24"
@@ -879,7 +922,10 @@ onUnmounted(() => {
                   />
                 </svg>
               </div>
-              <div class="min-w-0 flex-1">
+              <span v-if="listCollapsed" class="visually-hidden">
+                {{ memoDisplayTitle(memo) }}
+              </span>
+              <div v-if="!listCollapsed" class="min-w-0 flex-1">
                 <div class="flex items-center gap-1">
                   <span class="truncate text-[length:var(--fs-12)] font-medium text-gray-100">
                     {{ memoDisplayTitle(memo) }}
@@ -904,6 +950,7 @@ onUnmounted(() => {
         </div>
 
         <BatchActionBar
+          v-if="!listCollapsed"
           :open="batch.batchOpen.value"
           :count="batch.selectedIds.value.size"
           :buttons="['selectAll', 'invert', 'favorite', 'cancel']"
@@ -1326,6 +1373,15 @@ onUnmounted(() => {
 </template>
 
 <style scoped>
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
 .memo-scroll {
   scrollbar-width: thin;
   scrollbar-color: #4b5563 #1f2937;
