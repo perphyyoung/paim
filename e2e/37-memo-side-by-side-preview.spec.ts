@@ -14,7 +14,7 @@ test("备忘录左右对照预览与自动保存", async ({ page }) => {
   const preview = page.getByRole("region", { name: "Markdown 预览" });
   const titleInput = page.getByLabel("备忘录标题", { exact: true });
   const statusBar = page
-    .getByRole("region", { name: "备忘录详情" })
+    .getByRole("region", { name: "备忘录详情", exact: true })
     .locator("footer")
     .getByRole("status", { name: "自动保存状态" });
 
@@ -31,7 +31,7 @@ test("备忘录左右对照预览与自动保存", async ({ page }) => {
   await titleInput.fill("左右对照");
   await expect(titleInput).toHaveAttribute("aria-invalid", "false");
 
-  const detailRegion = page.getByRole("region", { name: "备忘录详情" });
+  const detailRegion = page.getByRole("region", { name: "备忘录详情", exact: true });
   const detailBox = await detailRegion.boundingBox();
   expect(detailBox).not.toBeNull();
 
@@ -57,9 +57,11 @@ test("备忘录左右对照预览与自动保存", async ({ page }) => {
 
   await expect(statusBar.getByText("已保存", { exact: true })).toBeVisible();
   await expect(
-    page.getByRole("region", { name: "备忘录详情" }).getByText("这一段应该出现在右侧。", {
-      exact: true,
-    }),
+    page
+      .getByRole("region", { name: "备忘录详情", exact: true })
+      .getByText("这一段应该出现在右侧。", {
+        exact: true,
+      }),
   ).toBeVisible();
 
   await expect(page.getByRole("button", { name: "编辑", exact: true })).toHaveCount(0);

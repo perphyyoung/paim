@@ -24,7 +24,7 @@
 - 复用：usePagedBlocks、SearchBar、SortGroup、TrashOverlay、BatchActionBar、NestedDetailSlots、ConfirmDialog。
 - Markdown 渲染用 markdown-it + DOMPurify；标题必填但存量空标题不迁移。
 - 自动保存：标题 / 正文改动后 600ms 落库；切条 / 新建 / 卸载前 flush；保存序号防竞态；无保存 / 取消按钮与未保存确认。
-- 视觉：首屏自动打开第一篇；默认左右对照，可切源码 / 分栏 / 预览，<700px 回退单栏；源码 / 预览占满详情区；状态栏固定在正文下方，不随正文滚动。
+- 视觉：首屏自动打开第一篇；默认左右对照，可切源码 / 分栏 / 预览，<700px 回退单栏；源码 / 预览占满备忘录详情；状态栏固定在正文下方，不随正文滚动。
 - 引用卡片：正文不跳转；图像 / 提示词卡片 hover 时显示右上图标；图像右上可调高度，面板半透明。
 - 文档分工：README 只写怎么用；术语在通用语言，结构在项目架构，设计在 docs/design，决策在 docs/开发经验，踩坑在 docs/lessons，变更在 CHANGE。
 

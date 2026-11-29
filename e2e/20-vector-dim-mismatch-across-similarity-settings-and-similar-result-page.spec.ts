@@ -84,11 +84,11 @@ test("维度分布（单维度）：相似度设置报出已建立的维度与�
   e2eLog.info(`[step] 已给该提示词注入 ${OLD_DIM} 维向量`);
 
   const panel = await openSimilaritySettings(page);
-  // 单维度：状态行照旧只报维度；因为"不是混维"，不渲染按维度清空区
+  // 单维度：状态栏照旧只报维度；因为"不是混维"，不渲染按维度清空区
   await expect(panel.getByText(new RegExp(`维度 ${OLD_DIM}`))).toBeVisible();
   await expect(panel.getByText(/多种维度的向量/)).toBeHidden();
   await expect(panel.getByRole("button", { name: /清空维度/ })).toHaveCount(0);
-  e2eLog.info("[step] 单维度状态行与「无按维度清空」均已确认");
+  e2eLog.info("[step] 单维度状态栏与「无按维度清空」均已确认");
 });
 
 test("维度分布（混维）：相似度设置列出各维度条数，可按维度只清掉旧维度", async ({ page }) => {

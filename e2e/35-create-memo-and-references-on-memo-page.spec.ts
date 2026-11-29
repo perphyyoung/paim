@@ -76,6 +76,27 @@ test("新建备忘录并引用图像与提示词", async ({ page, app }) => {
   ).toBeVisible();
   e2eLog.info("[step] 备忘录已自动保存（含两类引用）");
 
+  const detailPane = page.getByRole("region", { name: "备忘录详情", exact: true });
+  const memoList = page.getByRole("complementary", { name: "备忘录列表", exact: true });
+  const memoRow = memoList.getByRole("listitem").filter({ hasText: title });
+  await expect(
+    memoRow.getByRole("checkbox", { name: `选择备忘录 ${title}`, exact: true }),
+  ).toHaveCount(1);
+  await expect(memoRow.getByAltText("", { exact: true })).toBeVisible();
+  await expect(memoRow.getByText(title, { exact: true })).toBeVisible();
+  await expect(memoRow.getByText("第一段正文", { exact: true })).toHaveCount(0);
+  await expect(memoRow.getByText(/图像 \d+ · 提示词 \d+/)).toHaveCount(0);
+  await expect(
+    memoRow.getByText(/\d{4}[/-]\d{1,2}[/-]\d{1,2}|\d{1,2}\/\d{1,2}\/\d{4}/),
+  ).toHaveCount(0);
+  await detailPane.getByRole("button", { name: "收藏", exact: true }).click();
+  await expect(memoRow.getByRole("img", { name: "已收藏", exact: true })).toBeVisible();
+
+  const detailMeta = detailPane.getByRole("note", { name: "备忘录信息", exact: true });
+  await expect(detailMeta).toContainText("图像 2 · 提示词 1");
+  await expect(detailMeta).toHaveText(/图像 2 · 提示词 1 · .*\d/);
+  e2eLog.info("[step] 列表项只留复选框/首图/标题/星标，统计与时间移到备忘录详情状态栏");
+
   const savedImages = fileNames.map((fileName) =>
     page.getByRole("img", { name: fileName, exact: true }),
   );

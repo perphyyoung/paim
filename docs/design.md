@@ -358,14 +358,16 @@ showToast(message, type?, duration?); // type 默认 "info"；duration 缺省按
 ## 九、备忘录主页
 
 - 页面外壳与另外两个主页一致：`px-6 pt-3 pb-4`，顶部单行工具栏，下面是 `rounded-lg border border-gray-700 bg-gray-800` 双栏面板。
-- 左栏 `w-[clamp(260px,22vw,340px)]`，右栏 `min-w-0 flex-1`；两侧滚动容器加 `min-h-0`、`overscroll-behavior: contain`、`scrollbar-gutter: stable`。
+- 左侧称「备忘录列表」，右侧称「备忘录详情」；术语定义见 `通用语言.md`。
+- 备忘录列表占 `w-[clamp(260px,22vw,340px)]`，备忘录详情占 `min-w-0 flex-1`；两侧滚动容器加 `min-h-0`、`overscroll-behavior: contain`、`scrollbar-gutter: stable`。
+- 备忘录列表项固定四部分：复选框、首图、标题、星标；正文摘要不显示，标题下第二行留空供后续放标签，引用统计与更新时间移到备忘录详情底部状态栏右侧。
 - 顶部工具栏固定顺序：新建 / 搜索 / 回收站 / 排序；总条数只显示在搜索 placeholder，不另占一格。
 - 右侧 header 固定 `h-14 px-8`：标题输入在左，工具栏在右；工具栏顺序为视图组 / 添加引用 / 收藏 / 删除，不随查看 / 编辑切换布局。
 - 三种视图：
   - 源码：textarea 填满 header 与状态栏之间的可用空间，只保留统一 `p-4`。
   - 分栏：左右两栏等宽、各自滚动，用 `gap-4` 分隔。
   - 预览：滚动容器填满可用空间，预览卡片 `min-h-full w-full`，不设最大宽度。
-- 底部状态栏在正文滚动区外，`h-8 border-t px-8`；只显示保存状态或错误，不随正文滚动。
+- 底部状态栏在正文滚动区外，`h-8 border-t px-8`；左侧显示保存状态 / 错误 / 重试，右侧显示引用统计与更新时间，不随正文滚动。
 - 图像引用用 `figure.memo-image-card`：`display: inline-block`、`inline-size: fit-content`、`max-inline-size: 100%`，卡片贴着单图；同一段落内用空格分隔的多个图像自然并排，容器不足时自动换行，不引入固定列数或强制不换行。相邻图像组成同一行，高度写在占位符的可选 `?h=<px>` 上，调整任一图像都会同步写入整行，范围 120–720px、步长 20px、默认上限 420px。提示词引用用 `<article>` 卡片（标题 + 正文）。两者的跳转 / 调整入口是各自右上独立图标按钮，默认 `opacity: 0`，hover / `focus-within` 才显示；正文不跳转，缺失目标用虚线 chip；不加 caption。
 - 列表行 hover / 选中 / 焦点反馈保持一致；选中态同时用底色、左侧 2px 蓝条和 `aria-current`，不只靠颜色。
 - 交互过渡控制在 120ms；`prefers-reduced-motion: reduce` 下取消缩放与位移。

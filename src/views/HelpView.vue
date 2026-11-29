@@ -111,7 +111,7 @@ const FEATURES: FeatureGroup[] = [
         name: "保存",
         detail: "标题必填（存量空标题不迁移）；改动后 600ms 自动保存，状态栏固定在正文下方",
       },
-      { name: "正文", detail: "Markdown 渲染；默认左右对照，源码 / 预览占满详情区" },
+      { name: "正文", detail: "Markdown 渲染；默认左右对照，源码 / 预览占满备忘录详情" },
       {
         name: "引用",
         detail:

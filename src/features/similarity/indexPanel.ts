@@ -53,7 +53,7 @@ export interface IndexPanelApi {
   label: string;
   /** 量词，如「张」/「条」 */
   unit: string;
-  /** 状态行下方的口径说明 */
+  /** 状态栏下方的口径说明 */
   hint: string;
   /** 需要全量重建的原因，如「预处理规则」/「内容口径」 */
   rebuildHint: string;

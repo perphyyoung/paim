@@ -12,6 +12,7 @@
 - 新增 `memos` 与 `entity_redirects` 表；图像替换 / 提示词合并后的旧引用按 redirect 解析到新实体。
 - 新增 `features/memo/`（Markdown 渲染、引用选择器、占位符工具）与 `views/MemoPage.vue`；插入引用后草稿预览立即渲染，无需等待保存。
 - PM 备份导入清空备忘录与引用表；paim 全量备份 `dataVersion` 升至 4（旧包由 `db::init` 补空表）。
+- 备忘录主页左侧称「备忘录列表」，右侧称「备忘录详情」；列表项只保留复选框、首图、标题、星标，引用统计与更新时间移到备忘录详情底部状态栏右侧。
 - 文档：项目架构、通用语言、README Schema / 使用、docs/e2e测试（35 / 36 / 37）。
 - 验证：Rust 单测（`memo_service` 8 条）、前端单测（占位符 / 插入 / 标题回退）、e2e 35 / 36 / 37。
 

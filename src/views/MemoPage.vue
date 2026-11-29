@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * 备忘录主页：左侧标题行列表，右侧 Markdown 详情 / 编辑。
+ * 备忘录主页：左侧备忘录列表，右侧备忘录详情（标题、操作、Markdown 编辑 / 预览、状态栏）。
  *
  * 引用以自定义占位符存在正文里（`[[paim:image:<id>]]` / `[[paim:prompt:<id>]]`），
  * 保存时由后端重建派生关系表；本页只负责展示、编辑、插入占位符与打开对侧详情。
@@ -238,6 +238,16 @@ const titleInputInvalid = computed(
 );
 const canSave = computed(() => editing.value && dirty.value && hasTitle.value);
 const statusText = computed(() => (titleInvalid.value ? "标题不能为空" : saveStatusText.value));
+const detailMetaText = computed(() => {
+  const d = detail.value;
+  if (!d) return "";
+  const imageCount = d.images.filter((item) => !item.is_deleted).length;
+  const promptCount = d.prompts.filter((item) => !item.is_deleted).length;
+  const count =
+    imageCount === 0 && promptCount === 0 ? "无引用" : `图像 ${imageCount} · 提示词 ${promptCount}`;
+  return `${count} · ${formatLocalTime(d.memo.updated_at)}`;
+});
+
 interface ConfirmState {
   open: boolean;
   title: string;
@@ -579,11 +589,6 @@ function cardThumb(memo: MemoCard): string {
     : "";
 }
 
-function countLabel(memo: MemoCard): string {
-  if (memo.image_count === 0 && memo.prompt_count === 0) return "无引用";
-  return `图像 ${memo.image_count} · 提示词 ${memo.prompt_count}`;
-}
-
 // —— 批量选择 ——
 const batch = useBatchSelection(
   () => items.value,
@@ -747,7 +752,10 @@ onUnmounted(() => {
     </div>
 
     <div class="flex min-h-0 flex-1 overflow-hidden rounded-lg border border-gray-700 bg-gray-800">
-      <aside class="flex w-[clamp(260px,22vw,340px)] shrink-0 flex-col border-r border-gray-700">
+      <aside
+        aria-label="备忘录列表"
+        class="flex w-[clamp(260px,22vw,340px)] shrink-0 flex-col border-r border-gray-700"
+      >
         <div
           ref="listEl"
           class="memo-scroll min-h-0 flex-1 overflow-y-auto"
@@ -876,18 +884,17 @@ onUnmounted(() => {
                   <span class="truncate text-[length:var(--fs-12)] font-medium text-gray-100">
                     {{ memoDisplayTitle(memo) }}
                   </span>
-                  <span v-if="memo.is_favorite" class="shrink-0 text-amber-400" aria-hidden="true">
+                  <span
+                    v-if="memo.is_favorite"
+                    role="img"
+                    aria-label="已收藏"
+                    class="shrink-0 text-amber-400"
+                  >
                     ★
                   </span>
                 </div>
-                <p
-                  class="mt-0.5 line-clamp-2 whitespace-pre-wrap text-[length:var(--fs-10)] text-gray-400"
-                >
-                  {{ memo.plain_text || "（空）" }}
-                </p>
-                <p class="mt-1 text-[length:var(--fs-10)] text-gray-400">
-                  {{ countLabel(memo) }} · {{ formatLocalTime(memo.updated_at) }}
-                </p>
+                <!-- 第二行暂时留空，后续用于标签。 -->
+                <div class="min-h-4"></div>
               </div>
             </div>
             <div v-if="loadingMore" class="px-4 py-3 text-center text-xs text-gray-500">
@@ -1177,14 +1184,19 @@ onUnmounted(() => {
                 {{ statusText }}
               </span>
             </div>
-            <button
-              v-if="saveState === 'error' && !titleInvalid"
-              type="button"
-              class="rounded border border-red-700/60 px-1.5 py-0.5 text-red-300 hover:bg-red-900/40"
-              @click="retrySave"
-            >
-              重试
-            </button>
+            <div class="flex items-center gap-2">
+              <span v-if="detailMetaText" role="note" aria-label="备忘录信息" class="text-gray-500">
+                {{ detailMetaText }}
+              </span>
+              <button
+                v-if="saveState === 'error' && !titleInvalid"
+                type="button"
+                class="rounded border border-red-700/60 px-1.5 py-0.5 text-red-300 hover:bg-red-900/40"
+                @click="retrySave"
+              >
+                重试
+              </button>
+            </div>
           </footer>
         </template>
 

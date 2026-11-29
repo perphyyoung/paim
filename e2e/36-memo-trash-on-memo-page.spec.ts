@@ -32,6 +32,6 @@ test("删除备忘录后可从回收站恢复", async ({ page }) => {
   await expect(trash).toBeHidden();
 
   await openMemoRow(page, title);
-  const detail = page.getByRole("region", { name: "备忘录详情" });
+  const detail = page.getByRole("region", { name: "备忘录详情", exact: true });
   await expect(detail.getByText("待删除正文", { exact: true })).toBeVisible();
 });

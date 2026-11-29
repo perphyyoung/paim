@@ -451,13 +451,15 @@ export async function createMemoViaUI(page: Page, title: string, content: string
   ).toBeVisible();
 }
 
-/// 点左侧标题行打开备忘录详情，返回右侧详情区（页面不是弹窗，无 dialog 作用域）。
+/// 点备忘录列表项打开详情，返回后调用方用「备忘录详情」region 定位。
 export async function openMemoRow(page: Page, title: string): Promise<void> {
   const row = page.getByText(title, { exact: true }).first();
   await expect(row).toBeVisible({ timeout: 5_000 });
   await row.click();
   await expect(
-    page.getByRole("region", { name: "备忘录详情" }).getByLabel("备忘录标题", { exact: true }),
+    page
+      .getByRole("region", { name: "备忘录详情", exact: true })
+      .getByLabel("备忘录标题", { exact: true }),
   ).toBeVisible();
 }
 
