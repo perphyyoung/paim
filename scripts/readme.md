@@ -72,3 +72,7 @@ llama-server -m <模型>.gguf -mm <mmproj>.gguf --embeddings --pooling last -b 1
 ## gen-bindings.mjs — 重新生成前端 bindings
 
 以「导出即退」模式启动调试主程序，重新生成 `src/bindings.ts`（tauri-specta）。一般不直接跑，由 `pnpm check` / `pnpm gen:bindings` 调用。改动 Rust 命令 / 事件后 bindings 会随之再生，不要手改 `src/bindings.ts`。
+
+## build-e2e.mjs — 构建 e2e 调试二进制
+
+以 e2e 专用 `CARGO_TARGET_DIR` 执行 `pnpm tauri build --debug --no-bundle`。只由 `pnpm e2e` 调用；前端 `dist` 由同链前置的 `pnpm build` 生成，本脚本不重复构建前端。目标目录规则由 `e2e-target-dir.mjs` 与 e2e 测试侧共享。

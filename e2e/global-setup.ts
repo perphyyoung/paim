@@ -1,13 +1,10 @@
-/// 全局设置：整轮 e2e 前做两件事——
-/// 1. 清掉上一轮泄漏的实例目录（数据目录 / 预览目录 / 改名让位留下的 `*-stale-*`）；
-/// 2. 构建一次带内嵌前端的调试二进制（等价 pm 的 pnpm build）。
-/// 之后每个 worker 直接 spawn 该 exe（自起实例），不再需要 vite/devServer。
-/// 构建输出实时继承到控制台（进度可见），成败也记录在 paim.log。
+/// 全局设置：整轮 e2e 前只清掉上一轮泄漏的实例目录
+/// （数据目录 / 预览目录 / 改名让位留下的 `*-stale-*`）。
+/// typecheck、前端构建与 e2e 二进制构建已由 package.json 的 `pnpm e2e` 显式完成，
+/// 这里不再构建；每个 worker 直接 spawn 已构建好的 exe，不依赖 vite/devServer。
 import fs from "node:fs";
-import { execSync } from "node:child_process";
 import { join } from "node:path";
 import { e2eLog } from "./e2e-logger";
-import { e2eTargetDir } from "./target-dir";
 
 /// 清理上一轮可能泄漏的实例目录。
 /// 为什么必须做：目录名是 `temp/e2e-w<worker>-<序号>`，而序号每轮从 0 重新计数；
@@ -34,21 +31,4 @@ function sweepLeakedDirs(): void {
 export default async function globalSetup() {
   e2eLog.info("[global-setup] 清理上一轮残留的实例目录");
   sweepLeakedDirs();
-  const targetDir = e2eTargetDir();
-  const started = Date.now();
-  e2eLog.info(`[global-setup] 构建 e2e 二进制（target=${targetDir}）`);
-  execSync("pnpm tauri build --debug --no-bundle", {
-    cwd: join(import.meta.dirname, ".."),
-    // 不吞输出：cargo/前端构建进度实时可见，避免看起来卡住
-    stdio: "inherit",
-    env: {
-      ...process.env,
-      CARGO_TARGET_DIR: targetDir,
-      // auto：stderr 是 TTY 才显示进度，宽度自动探测；CI/重定向时自动隐藏
-      CARGO_TERM_PROGRESS_WHEN: "auto",
-    },
-  });
-  e2eLog.info(
-    `[global-setup] e2e 二进制构建完成，用时 ${((Date.now() - started) / 1000).toFixed(1)}s`,
-  );
 }

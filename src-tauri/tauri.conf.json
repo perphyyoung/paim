@@ -6,8 +6,7 @@
   "build": {
     "frontendDist": "../dist",
     "devUrl": "http://localhost:1420",
-    "beforeDevCommand": "pnpm dev:ui",
-    "beforeBuildCommand": "pnpm typecheck && pnpm build"
+    "beforeDevCommand": "pnpm dev:ui"
   },
   "app": {
     "windows": [

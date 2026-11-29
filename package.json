@@ -7,7 +7,7 @@
   "scripts": {
     "dev": "tauri dev",
     "dev:ui": "vite",
-    "release": "tauri build --config src-tauri/tauri.release.conf.json",
+    "release": "pnpm typecheck && pnpm build && tauri build --config src-tauri/tauri.release.conf.json",
     "build": "node scripts/build-stable-mtime.mjs",
     "build:rs": "cargo build --manifest-path src-tauri/Cargo.toml",
     "gen:bindings": "node scripts/gen-bindings.mjs",
@@ -21,7 +21,7 @@
     "test": "pnpm test:ui && pnpm test:rs",
     "test:rs": "cargo test --quiet --manifest-path src-tauri/Cargo.toml",
     "test:ui": "vitest run --reporter=dot",
-    "e2e": "pnpm lint && pnpm lint:e2e-locators && playwright test --config e2e/playwright.config.ts",
+    "e2e": "pnpm lint && pnpm lint:e2e-locators && pnpm typecheck && pnpm build && node scripts/build-e2e.mjs && playwright test --config e2e/playwright.config.ts",
     "lint": "oxlint src e2e",
     "lint:e2e-locators": "node scripts/check-e2e-locators.mjs",
     "quick": "pnpm format && pnpm lint && pnpm lint:e2e-locators && pnpm typecheck && pnpm check:rs && pnpm test:compile",

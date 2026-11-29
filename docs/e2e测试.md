@@ -14,8 +14,8 @@
 
 > Playwright 侧的通用经验（fixture scope 只有两级、自实现 file 级隔离、等待策略、定位坑）见 [playwright使用经验.md](./playwright使用经验.md)，本文只讲本项目的运行方式与约定。
 
-- `global-setup.ts`：先清掉**上一轮泄漏的实例目录**（见下），再 `pnpm tauri build --debug --no-bundle`
-  构建一次**带内嵌前端的调试二进制**（等价 pm 的 `pnpm build`），运行期不依赖 vite/devServer。
+- `global-setup.ts`：只清掉**上一轮泄漏的实例目录**（见下），不再构建。
+  `pnpm e2e` 已显式完成 `typecheck → pnpm build → node scripts/build-e2e.mjs`，后者构建**带内嵌前端的调试二进制**；运行期不依赖 vite/devServer。
 - `workers: 4` + `fullyParallel: false`：**用例文件间并行、文件内串行**（与 pm 一致）。
   每个 **spec 文件** 通过 `e2e-helpers.ts` 的 fixture spawn **自己的应用实例**：
   - **Playwright 只有 test / worker 两级 fixture scope，没有 file 级**，而一个 worker 会顺序跑多个文件——
@@ -79,8 +79,9 @@ pnpm e2e              # 全部用例（文件间并行）
 pnpm e2e --grep 上传  # 单个用例
 ```
 
-- `pnpm e2e` 先跑 `pnpm lint`、`pnpm lint:e2e-locators`，再由 `globalSetup` 执行 `pnpm tauri build --debug --no-bundle`；该构建的 `beforeBuildCommand` 已包含 `pnpm typecheck && pnpm build`，因此 typecheck / build 仍是用例启动前的前置，但不重复跑。直接调用 `playwright test` 会绕过这些前置检查，不作为标准入口。
-- 首次运行 globalSetup 需编译 Rust；globalTimeout 10 分钟。
+- `pnpm e2e` 显式执行完整前置链：`pnpm lint` → `pnpm lint:e2e-locators` → `pnpm typecheck` → `pnpm build` → `node scripts/build-e2e.mjs` → `playwright test`。`pnpm build` 只生成前端 `dist`，`scripts/build-e2e.mjs` 只做 Rust 编译并把 `dist` 打进 e2e 调试二进制，二者不重复。
+- `tauri.conf.json` 不再设置 `beforeBuildCommand`；直接调用 `pnpm tauri build` 或 `playwright test` 会绕过前置，不作为标准入口。
+- 首次 e2e 构建需编译 Rust；globalTimeout 10 分钟。
 - 测试期间会弹出多个应用窗口（每 worker 一个），属正常现象。
 - e2e 实例与正常 dev 实例（1420）互不干扰；若报「paim.db 被占用」，是上一轮异常退出泄漏的实例还开着数据目录，关闭它即可（`paim.log` 有记录）。
 - 应用与测试侧日志统一写在项目根 `paim.log`（测试侧带 `[E2E w<n>-<序号>]` 前缀，`<序号>` 是该实例在本 worker 内第几个文件，用于区分同一 worker 的多个文件实例），失败排查先看它，控制台只保留 playwright 自身的用例结果输出；
