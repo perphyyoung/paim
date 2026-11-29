@@ -86,6 +86,20 @@ pub async fn update_memo(
 
 #[tauri::command]
 #[specta::specta]
+pub async fn set_memo_edit_view(
+    db: State<'_, BkDb>,
+    id: String,
+    edit_view: memo_service::MemoEditView,
+) -> Result<(), AppError> {
+    db::blocking(&db, move |conn| {
+        memo_service::set_edit_view(conn, &id, edit_view)
+            .map_err(|e| AppError::Message(e.to_string()))
+    })
+    .await
+}
+
+#[tauri::command]
+#[specta::specta]
 pub async fn delete_memo(db: State<'_, BkDb>, id: String) -> Result<(), AppError> {
     db::blocking(&db, move |conn| {
         memo_service::soft_delete(conn, &id).map_err(|e| AppError::Message(e.to_string()))

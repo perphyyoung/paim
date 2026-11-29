@@ -370,7 +370,8 @@ pub fn open_connection(path: PathBuf) -> rusqlite::Result<Connection> {
             updated_at TEXT DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
             is_deleted INTEGER DEFAULT 0,
             deleted_at TEXT,
-            is_favorite INTEGER DEFAULT 0
+            is_favorite INTEGER DEFAULT 0,
+            edit_view TEXT NOT NULL DEFAULT 'split'
         );
 
         -- 备忘录-图像引用：保存时从 Markdown 占位符派生，sort_order 按首次出现顺序
@@ -506,6 +507,7 @@ CREATE INDEX IF NOT EXISTS idx_images_active_file_name ON images(file_name) WHER
     // images / prompts 的语义向量列在**同一次迁移**里补齐（相似度检索用）。
     ensure_column(&conn, "images", "vec", "BLOB")?;
     ensure_column(&conn, "prompts", "vec", "BLOB")?;
+    ensure_column(&conn, "memos", "edit_view", "TEXT NOT NULL DEFAULT 'split'")?;
     Ok(conn)
 }
 

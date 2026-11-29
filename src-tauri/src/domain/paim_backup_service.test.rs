@@ -154,7 +154,7 @@ fn export_then_restore_roundtrip() {
     let _ = std::fs::remove_dir_all(&root);
 }
 
-/// manifest 校验：appName 必须是 paim；dataVersion 缺失按 1，v1/v2 都接受，过新版本拒绝。
+/// manifest 校验：appName 必须是 paim；dataVersion 缺失按 1，旧版本都接受，过新版本拒绝。
 #[test]
 fn manifest_validation() {
     fn manifest(app: &str, data_version: Option<i64>) -> BackupManifest {

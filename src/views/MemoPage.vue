@@ -6,7 +6,13 @@
  * 保存时由后端重建派生关系表；本页只负责展示、编辑、插入占位符与打开对侧详情。
  */
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from "vue";
-import { commands, type MemoCard, type MemoDetail, type MemoListQuery } from "@/bindings";
+import {
+  commands,
+  type MemoCard,
+  type MemoDetail,
+  type MemoEditView,
+  type MemoListQuery,
+} from "@/bindings";
 import BatchActionBar from "@/components/BatchActionBar.vue";
 import ConfirmDialog from "@/components/ConfirmDialog.vue";
 import MediaCard from "@/components/MediaCard.vue";
@@ -204,26 +210,48 @@ const saveStatusText = computed(
     })[saveState.value],
 );
 
-type MemoEditView = "edit" | "split" | "preview";
 const SPLIT_MIN_WIDTH = 700;
-const editView = ref<MemoEditView>("split");
+const editViewPreference = ref<MemoEditView>("split");
 const splitAvailable = ref(true);
+const editView = computed<MemoEditView>(() =>
+  editViewPreference.value === "split" && !splitAvailable.value ? "edit" : editViewPreference.value,
+);
+const pendingNewMemoEditView = ref<MemoEditView | null>(null);
 let detailResizeObserver: ResizeObserver | undefined;
+let editViewWriteSeq = 0;
 
-function defaultEditView(): MemoEditView {
-  return splitAvailable.value ? "split" : "edit";
+function normalizedEditView(value: MemoEditView | undefined): MemoEditView {
+  return value === "edit" || value === "preview" ? value : "split";
 }
 
-function setEditView(view: MemoEditView) {
+async function setEditView(view: MemoEditView, persist = false): Promise<void> {
   if (!editing.value) return;
   if (view === "split" && !splitAvailable.value) return;
-  editView.value = view;
+  const previous = editViewPreference.value;
+  editViewPreference.value = view;
+  if (!persist) return;
+
+  const memoId = selectedId.value;
+  const seq = ++editViewWriteSeq;
+  if (!memoId) {
+    pendingNewMemoEditView.value = view;
+    return;
+  }
+  try {
+    await commands.setMemoEditView(memoId, view);
+    if (seq === editViewWriteSeq && detail.value?.memo.id === memoId) {
+      detail.value.memo.edit_view = view;
+    }
+  } catch (e) {
+    if (seq === editViewWriteSeq && editViewPreference.value === view) {
+      editViewPreference.value = previous;
+    }
+    showToast(`保存编辑视图失败：${e}`, "error");
+  }
 }
 
 function updateSplitAvailability(width: number) {
-  const canSplit = width >= SPLIT_MIN_WIDTH;
-  splitAvailable.value = canSplit;
-  if (!canSplit && editView.value === "split") editView.value = "edit";
+  splitAvailable.value = width >= SPLIT_MIN_WIDTH;
 }
 
 const baselineTitle = computed(() => detail.value?.memo.title ?? "");
@@ -316,9 +344,10 @@ async function openMemo(id: string) {
   suppressAutoSave = true;
   titleTouched.value = false;
   imageHeightPanel.value = null;
-  editView.value = defaultEditView();
   try {
     detail.value = await commands.getMemo(id);
+    editViewPreference.value = normalizedEditView(detail.value.memo.edit_view);
+    pendingNewMemoEditView.value = null;
     selectedId.value = id;
     editing.value = true;
     draftTitle.value = detail.value.memo.title;
@@ -359,7 +388,8 @@ async function startNewNow() {
   detail.value = null;
   selectedId.value = null;
   editing.value = true;
-  editView.value = defaultEditView();
+  editViewPreference.value = "split";
+  pendingNewMemoEditView.value = null;
   draftTitle.value = "";
   draftContent.value = "";
   clearDraftRefs();
@@ -383,12 +413,25 @@ async function save() {
   saving = true;
   saveState.value = "saving";
   try {
+    const created = !detail.value;
     const result = detail.value
       ? await commands.updateMemo(detail.value.memo.id, draftTitle.value, draftContent.value)
       : await commands.createMemo(draftTitle.value, draftContent.value);
     if (my !== saveSeq) return;
     detail.value = result;
     selectedId.value = result.memo.id;
+    if (created && pendingNewMemoEditView.value) {
+      const pendingView = pendingNewMemoEditView.value;
+      try {
+        if (pendingView !== result.memo.edit_view) {
+          await commands.setMemoEditView(result.memo.id, pendingView);
+          result.memo.edit_view = pendingView;
+        }
+      } catch (e) {
+        showToast(`保存编辑视图失败：${e}`, "error");
+      }
+    }
+    pendingNewMemoEditView.value = null;
     suppressAutoSave = true;
     draftTitle.value = result.memo.title;
     draftContent.value = result.memo.content_md;
@@ -1018,7 +1061,7 @@ onUnmounted(() => {
                   "
                   :aria-pressed="editView === 'edit'"
                   title="仅显示源码"
-                  @click="setEditView('edit')"
+                  @click="setEditView('edit', true)"
                 >
                   源码
                 </button>
@@ -1034,7 +1077,7 @@ onUnmounted(() => {
                   :aria-pressed="editView === 'split'"
                   :aria-disabled="!splitAvailable"
                   :title="splitAvailable ? '左右对照' : '窗口太窄，无法并排预览'"
-                  @click="setEditView('split')"
+                  @click="setEditView('split', true)"
                 >
                   分栏
                 </button>
@@ -1048,7 +1091,7 @@ onUnmounted(() => {
                   "
                   :aria-pressed="editView === 'preview'"
                   title="仅显示预览"
-                  @click="setEditView('preview')"
+                  @click="setEditView('preview', true)"
                 >
                   预览
                 </button>

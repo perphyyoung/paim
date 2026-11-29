@@ -69,6 +69,7 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             commands::memo::get_memo,
             commands::memo::create_memo,
             commands::memo::update_memo,
+            commands::memo::set_memo_edit_view,
             commands::memo::delete_memo,
             commands::memo::restore_memo,
             commands::memo::purge_memo,

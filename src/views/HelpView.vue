@@ -114,7 +114,8 @@ const FEATURES: FeatureGroup[] = [
       },
       {
         name: "正文",
-        detail: "Markdown 渲染；默认左右对照，正文区占满备忘录详情，分栏中间只有一条竖线",
+        detail:
+          "Markdown 渲染；默认左右对照，切换后的视图按备忘录保存；正文区占满备忘录详情，分栏中间只有一条竖线",
       },
       {
         name: "引用",

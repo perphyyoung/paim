@@ -2,7 +2,8 @@
 
 use super::{
     batch_toggle_favorite, create, extract_refs, get, list_ids, list_page, list_trashed,
-    markdown_plain_text, purge, restore, soft_delete, update, MemoListQuery,
+    markdown_plain_text, purge, restore, set_edit_view, soft_delete, update, MemoEditView,
+    MemoListQuery,
 };
 use crate::domain::list_query::SearchMode;
 use crate::infra::db;
@@ -185,6 +186,81 @@ fn batch_toggle_favorite_flips_each_row() {
     assert_eq!(n, 1);
     let detail = get(&conn, &created.memo.id).unwrap().unwrap();
     assert!(detail.memo.is_favorite);
+}
+
+#[test]
+fn edit_view_is_persisted_per_memo() {
+    let (_dir, db) = setup();
+    let conn = db.0.lock().unwrap();
+    let first = create(&conn, "first", "").unwrap();
+    let second = create(&conn, "second", "").unwrap();
+    assert_eq!(first.memo.edit_view, MemoEditView::Split);
+
+    set_edit_view(&conn, &first.memo.id, MemoEditView::Preview).unwrap();
+    set_edit_view(&conn, &second.memo.id, MemoEditView::Edit).unwrap();
+
+    assert_eq!(
+        get(&conn, &first.memo.id).unwrap().unwrap().memo.edit_view,
+        MemoEditView::Preview
+    );
+    assert_eq!(
+        get(&conn, &second.memo.id).unwrap().unwrap().memo.edit_view,
+        MemoEditView::Edit
+    );
+}
+
+#[test]
+fn legacy_memos_without_edit_view_gets_default() {
+    let dir = db::test_temp_dir("memo-legacy-edit-view");
+    let path = dir.join("paim.db");
+    {
+        let conn = rusqlite::Connection::open(&path).unwrap();
+        conn.execute_batch(
+            "CREATE TABLE memos (
+                id TEXT PRIMARY KEY,
+                title TEXT NOT NULL DEFAULT '',
+                content_md TEXT NOT NULL DEFAULT '',
+                plain_text TEXT NOT NULL DEFAULT '',
+                created_at TEXT DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+                updated_at TEXT DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+                is_deleted INTEGER DEFAULT 0,
+                deleted_at TEXT,
+                is_favorite INTEGER DEFAULT 0
+            );
+            INSERT INTO memos(id, title) VALUES ('memo_legacy', 'legacy');",
+        )
+        .unwrap();
+    }
+
+    let migrated = db::init(path).unwrap();
+    let conn = migrated.0.lock().unwrap();
+    let detail = get(&conn, "memo_legacy").unwrap().unwrap();
+    assert_eq!(detail.memo.edit_view, MemoEditView::Split);
+    set_edit_view(&conn, "memo_legacy", MemoEditView::Preview).unwrap();
+    assert_eq!(
+        get(&conn, "memo_legacy").unwrap().unwrap().memo.edit_view,
+        MemoEditView::Preview
+    );
+}
+
+#[test]
+fn invalid_edit_view_falls_back_to_split() {
+    let (_dir, db) = setup();
+    let conn = db.0.lock().unwrap();
+    let created = create(&conn, "t", "").unwrap();
+    conn.execute(
+        "UPDATE memos SET edit_view = 'invalid' WHERE id = ?1",
+        [&created.memo.id],
+    )
+    .unwrap();
+    assert_eq!(
+        get(&conn, &created.memo.id)
+            .unwrap()
+            .unwrap()
+            .memo
+            .edit_view,
+        MemoEditView::Split
+    );
 }
 
 #[test]

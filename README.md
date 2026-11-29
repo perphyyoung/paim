@@ -176,7 +176,7 @@ node scripts/bench-data.mjs clean --dir paim-data.压测
 - `prompt_tag_groups` / `prompt_tags` / `prompt_tag_relations` — 提示词标签体系
 - `image_tag_groups` / `image_tags` / `image_tag_relations` — 图像标签体系
 - `prompt_image_relations` — 提示词 ↔ 图像关联（带排序）
-- `memos` — 备忘录（Markdown 正文 `content_md`、派生纯文本 `plain_text`、软删回收站、收藏）
+- `memos` — 备忘录（Markdown 正文 `content_md`、派生纯文本 `plain_text`、软删回收站、收藏、每条独立的编辑视图 `edit_view`）
 - `memo_image_relations` / `memo_prompt_relations` — 备忘录 ↔ 图像 / 提示词引用（从正文占位符派生，带排序）
 - `entity_redirects` — 图像替换 / 提示词合并后的旧 id → 新 id 映射（备忘录软引用解析用）
 

@@ -89,6 +89,7 @@ export const commands = {
 	getMemo: (id: string) => __TAURI_INVOKE<MemoDetail>("get_memo", { id }),
 	createMemo: (title: string, contentMd: string) => __TAURI_INVOKE<MemoDetail>("create_memo", { title, contentMd }),
 	updateMemo: (id: string, title: string, contentMd: string) => __TAURI_INVOKE<MemoDetail>("update_memo", { id, title, contentMd }),
+	setMemoEditView: (id: string, editView: MemoEditView) => __TAURI_INVOKE<null>("set_memo_edit_view", { id, editView }),
 	deleteMemo: (id: string) => __TAURI_INVOKE<null>("delete_memo", { id }),
 	restoreMemo: (id: string) => __TAURI_INVOKE<null>("restore_memo", { id }),
 	purgeMemo: (id: string) => __TAURI_INVOKE<null>("purge_memo", { id }),
@@ -658,6 +659,7 @@ export type Memo = {
 	is_deleted: boolean,
 	deleted_at: string | null,
 	is_favorite: boolean,
+	edit_view: MemoEditView,
 };
 
 export type MemoCard = {
@@ -679,6 +681,9 @@ export type MemoDetail = {
 	images: MemoImageRef[],
 	prompts: MemoPromptRef[],
 };
+
+/**  备忘录编辑视图；按备忘录持久化，未知库值读取时回退到 `split`。 */
+export type MemoEditView = "split" | "edit" | "preview";
 
 /**
  *  备忘录里的一个图像引用。

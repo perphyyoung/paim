@@ -20,7 +20,35 @@ use std::sync::OnceLock;
 /// redirect 链最大跳数：防脏数据成环。
 const REDIRECT_MAX_DEPTH: usize = 16;
 
-const MEMO_COLS: &str = "id, title, content_md, plain_text, created_at, updated_at, is_deleted, deleted_at, is_favorite";
+const MEMO_COLS: &str = "id, title, content_md, plain_text, created_at, updated_at, is_deleted, deleted_at, is_favorite, edit_view";
+
+/// 备忘录编辑视图；按备忘录持久化，未知库值读取时回退到 `split`。
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
+#[serde(rename_all = "lowercase")]
+pub enum MemoEditView {
+    #[default]
+    Split,
+    Edit,
+    Preview,
+}
+
+impl MemoEditView {
+    fn as_str(self) -> &'static str {
+        match self {
+            Self::Split => "split",
+            Self::Edit => "edit",
+            Self::Preview => "preview",
+        }
+    }
+
+    fn parse(value: &str) -> Self {
+        match value {
+            "edit" => Self::Edit,
+            "preview" => Self::Preview,
+            _ => Self::Split,
+        }
+    }
+}
 
 #[derive(Debug, Serialize, Clone, specta::Type)]
 pub struct Memo {
@@ -33,6 +61,7 @@ pub struct Memo {
     pub is_deleted: bool,
     pub deleted_at: Option<String>,
     pub is_favorite: bool,
+    pub edit_view: MemoEditView,
 }
 
 #[derive(Debug, Serialize, Clone, specta::Type)]
@@ -110,6 +139,7 @@ fn row_to_memo(row: &rusqlite::Row) -> Result<Memo> {
         is_deleted: row.get(6)?,
         deleted_at: row.get(7)?,
         is_favorite: row.get(8)?,
+        edit_view: MemoEditView::parse(&row.get::<_, String>(9)?),
     })
 }
 
@@ -277,6 +307,18 @@ pub fn update(conn: &Connection, id: &str, title: &str, content_md: &str) -> Res
     sync_relations(&tx, id, content_md)?;
     tx.commit()?;
     get(conn, id)?.ok_or(rusqlite::Error::QueryReturnedNoRows)
+}
+
+/// 更新单条备忘录的编辑视图；视图状态不参与正文脏检查，也不改 `updated_at`。
+pub fn set_edit_view(conn: &Connection, id: &str, view: MemoEditView) -> Result<()> {
+    let changed = conn.execute(
+        "UPDATE memos SET edit_view = ?1 WHERE id = ?2 AND is_deleted = 0",
+        rusqlite::params![view.as_str(), id],
+    )?;
+    if changed == 0 {
+        return Err(rusqlite::Error::QueryReturnedNoRows);
+    }
+    Ok(())
 }
 
 /// 删除到回收站（软删）。

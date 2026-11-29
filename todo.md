@@ -16,8 +16,8 @@
 - 提示词引用渲染为卡片：标题来自库内 title，正文来自库内 content；正文完整进 DOM，视觉最多 3 行。
 - 图像替换、提示词合并写入 `entity_redirects`（from_kind / from_id / to_kind / to_id）；提示词侧是合并（新建 C，软删 A/B），不是替换。
 - 解析顺序：活 id 优先 → redirect 到最新活实体 → 无活实体置灰；不改 Markdown，不改关系表里的 raw id。
-- 表：`memos`（content_md、plain_text、软删、收藏）、两张关系表、`entity_redirects`；FK CASCADE，保留 `sort_order`。
-- `CURRENT_DATA_VERSION` → 4；PM 备份导入清空 `memos` 与两张关系表。
+- 表：`memos`（content_md、plain_text、软删、收藏、按条目持久化的 edit_view）、两张关系表、`entity_redirects`；FK CASCADE，保留 `sort_order`。
+- `CURRENT_DATA_VERSION` → 5；PM 备份导入清空 `memos` 与两张关系表。
 - 后端：`domain/memo_service.rs`（+ `memo_service.test.rs`）、`commands/memo.rs`、`lib.rs` 注册。
 - 命令口径：list page / list ids / trash / get / create / update / delete / restore / purge / restore_all / empty_trash / batch fav。
 - 前端：`views/MemoPage.vue`、`features/memo/components/{MemoMarkdownView,MemoReferencePicker}.vue`、`features/memo/memoMarkdown.ts`、`features/memo/memoRender.ts`。
@@ -31,7 +31,7 @@
 ## 已完成
 
 - 三表 + redirect、memo_service / commands、MemoPage、Markdown 渲染、引用选择器、回收站 / 收藏 / 批量选择。
-- 首屏自动打开第一篇；默认左右对照，可切源码 / 分栏 / 预览；正文区占满详情页，分栏中间仅一条竖线；<700px 回退单栏。
+- 首屏自动打开第一篇；默认左右对照，可切源码 / 分栏 / 预览，切换状态按备忘录写入 SQLite；正文区占满详情页，分栏中间仅一条竖线；<700px 回退单栏。
 - 搜索框显示当前条数；右上角只保留视图切换、添加引用、收藏、删除；状态栏固定在正文下方；备忘录排序在备忘录列表工具栏，收起后隐藏；备忘录列表可向左收起，收起后只显示首图；新建备忘录统一用列表底部居中悬浮 +，悬停提示「新建备忘录」。
 - 标题必填（存量空标题不迁移）；标题 / 正文改动 600ms 自动保存；无保存 / 取消按钮与未保存确认。
 - 草稿预览：选择器带回 file_name / relative_path / title / content，保存前即可渲染新插入的图像 / 提示词卡片。

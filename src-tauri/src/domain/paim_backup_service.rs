@@ -28,7 +28,8 @@ use crate::{log_error, log_info};
 /// 整库快照天然随行；v1/v2 包导入后由 db::init 的 CREATE TABLE IF NOT EXISTS 补空表）。
 /// v4（2026-11）：新增 `memos` / `memo_image_relations` / `memo_prompt_relations` / `entity_redirects`
 /// （同样在库内；v1-v3 包导入后由 db::init 补空表）。
-const CURRENT_DATA_VERSION: i64 = 4;
+/// v5（2026-11）：`memos.edit_view` 保存每条备忘录的编辑视图；v1-v4 包导入后由 `db::init` 补列。
+const CURRENT_DATA_VERSION: i64 = 5;
 
 /// paim 备份包内的固定布局。
 const DB_ENTRY: &str = "database/paim.db";
