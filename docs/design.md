@@ -371,6 +371,6 @@ showToast(message, type?, duration?); // type 默认 "info"；duration 缺省按
   - 分栏：左右两栏等宽、各自滚动，中间只用 1px 竖线 `border-l` 分隔，不留 gap。
   - 预览：滚动容器直接填满正文区，不叠加预览卡片边框或底色。
 - 底部状态栏在正文滚动区外，`h-8 border-t px-8`；左侧显示保存状态 / 错误 / 重试，右侧显示引用统计与更新时间，不随正文滚动。
-- 图像引用用 `figure.memo-image-card`：`display: inline-block`、`inline-size: fit-content`、`max-inline-size: 100%`，卡片贴着单图；同一段落内用空格分隔的多个图像自然并排，容器不足时自动换行，不引入固定列数或强制不换行。相邻图像组成同一行，高度写在占位符的可选 `?h=<px>` 上，调整任一图像都会同步写入整行，范围 120–720px、步长 20px、默认上限 420px。提示词引用用 `<article>` 卡片（标题 + 正文）。两者的跳转 / 调整入口是各自右上独立图标按钮，默认 `opacity: 0`，hover / `focus-within` 才显示；正文不跳转，缺失目标用虚线 chip；不加 caption。
+- 图像引用用 `span.memo-image-card`：`display: inline-block`、`inline-size: fit-content`、`max-inline-size: 100%`、`margin: 0`，卡片贴着单图；用 `span` 避免浏览器在 Markdown 段落中自动闭合 `figure` 的非法嵌套。连续图像引用包成 `span.memo-image-row`，用 flex 水平居中、自然换行、图像间距 `0.25em`，不引入固定列数或强制不换行。正文文字和提示词引用不进入图像行，保持原布局。相邻图像组成同一行，高度写在占位符的可选 `?h=<px>` 上，调整任一图像都会同步写入整行，范围 120–720px、步长 20px、默认上限 420px。提示词引用用 `<article>` 卡片（标题 + 正文）。两者的跳转 / 调整入口是各自右上独立图标按钮，默认 `opacity: 0`，hover / `focus-within` 才显示；正文不跳转，缺失目标用虚线 chip；不加 caption。
 - 列表行 hover / 选中 / 焦点反馈保持一致；选中态同时用底色、左侧 2px 蓝条和 `aria-current`，不只靠颜色。
 - 交互过渡控制在 120ms；`prefers-reduced-motion: reduce` 下取消缩放与位移。

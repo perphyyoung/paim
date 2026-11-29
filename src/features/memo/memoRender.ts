@@ -7,7 +7,7 @@
  * - 目标缺失或已软删时输出 `memo-missing`，由页面置灰并拦截点击。
  */
 import DOMPurify from "dompurify";
-import MarkdownIt from "markdown-it";
+import MarkdownIt, { type Token } from "markdown-it";
 import { clampImageHeight, getImageOccurrences } from "./memoMarkdown";
 
 export interface MemoImageRenderRef {
@@ -112,6 +112,36 @@ md.inline.ruler.before("text", "paim_ref", (state, silent) => {
   return true;
 });
 
+function isImageRef(token: Token): boolean {
+  return (
+    token.type === "paim_ref" && (token.meta as { kind?: string } | undefined)?.kind === "image"
+  );
+}
+
+function isBlankText(token: Token): boolean {
+  return token.type === "text" && token.content.trim() === "";
+}
+
+const defaultRenderInline = md.renderer.renderInline.bind(md.renderer);
+md.renderer.renderInline = (tokens, options, env) => {
+  let result = "";
+  let imageRow = "";
+  const flushImageRow = () => {
+    if (imageRow) result += `<span class="memo-image-row">${imageRow.trim()}</span>`;
+    imageRow = "";
+  };
+  for (const token of tokens) {
+    if (isImageRef(token) || (imageRow && isBlankText(token))) {
+      imageRow += defaultRenderInline([token], options, env);
+      continue;
+    }
+    flushImageRow();
+    result += defaultRenderInline([token], options, env);
+  }
+  flushImageRow();
+  return result;
+};
+
 md.renderer.rules.paim_ref = (tokens, idx, options, env) => {
   const meta = tokens[idx].meta as {
     kind: "image" | "prompt";
@@ -131,7 +161,7 @@ md.renderer.rules.paim_ref = (tokens, idx, options, env) => {
     const controls =
       resizeImageButton(meta.id, ref.file_name, occurrence, run, height) +
       openDetailButton("image", meta.id, ref.file_name);
-    return `<figure class="memo-image-card"><img src="${escapeHtml(ref.src)}" alt="${escapeHtml(ref.file_name)}" class="memo-image" loading="lazy" decoding="async"${style}>${controls}</figure>`;
+    return `<span class="memo-image-card"><img src="${escapeHtml(ref.src)}" alt="${escapeHtml(ref.file_name)}" class="memo-image" loading="lazy" decoding="async"${style}>${controls}</span>`;
   }
   const ref = refEnv.prompts[meta.id];
   if (!ref || ref.is_deleted) return '<span class="memo-missing">提示词已删除</span>';

@@ -70,6 +70,14 @@ test("新建备忘录并引用图像与提示词", async ({ page, app }) => {
   expect(secondPreviewBox).not.toBeNull();
   expect(Math.abs(firstPreviewBox!.y - secondPreviewBox!.y)).toBeLessThan(8);
   expect(secondPreviewBox!.x).toBeGreaterThan(firstPreviewBox!.x + firstPreviewBox!.width);
+  const previewBox = (await previewRegion.boundingBox())!;
+  // scrollbar-gutter 占右侧不可见宽度；图像相对可见内容盒居中，而不是相对含槽的 bounding box。
+  const previewClientWidth = await previewRegion.evaluate((el) => el.clientWidth);
+  const imagesCenter = (firstPreviewBox!.x + secondPreviewBox!.x + secondPreviewBox!.width) / 2;
+  expect(Math.abs(imagesCenter - (previewBox.x + previewClientWidth / 2))).toBeLessThanOrEqual(2);
+  expect(secondPreviewBox!.x - (firstPreviewBox!.x + firstPreviewBox!.width)).toBeLessThanOrEqual(
+    8,
+  );
 
   await expect(
     page.getByRole("status", { name: "自动保存状态" }).getByText("已保存", { exact: true }),

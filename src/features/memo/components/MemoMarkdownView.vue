@@ -104,6 +104,13 @@ function onClick(event: MouseEvent) {
   margin: 0.75em 0;
 }
 
+.memo-md :deep(span.memo-image-row) {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.25em;
+}
+
 .memo-md :deep(ul),
 .memo-md :deep(ol) {
   margin: 0.75em 0;
@@ -199,12 +206,12 @@ function onClick(event: MouseEvent) {
   color: #bfdbfe;
 }
 
-.memo-md :deep(figure.memo-image-card) {
+.memo-md :deep(span.memo-image-card) {
   display: inline-block;
   position: relative;
   inline-size: fit-content;
   max-inline-size: 100%;
-  margin: 0.5em;
+  margin: 0;
   vertical-align: top;
 }
 
@@ -249,9 +256,9 @@ function onClick(event: MouseEvent) {
     opacity 120ms ease;
 }
 
-.memo-md :deep(figure.memo-image-card:hover .memo-ref-open),
+.memo-md :deep(span.memo-image-card:hover .memo-ref-open),
 .memo-md :deep(.memo-prompt-card:hover .memo-ref-open),
-.memo-md :deep(figure.memo-image-card:focus-within .memo-ref-open),
+.memo-md :deep(span.memo-image-card:focus-within .memo-ref-open),
 .memo-md :deep(.memo-prompt-card:focus-within .memo-ref-open),
 .memo-md :deep(.memo-ref-open:focus-visible) {
   opacity: 1;
