@@ -11,10 +11,18 @@ test("备忘录列表可向左收起且只显示首图", async ({ page }) => {
   await createMemoViaUI(page, title, "收起态测试正文");
 
   const memoList = page.getByRole("complementary", { name: "备忘录列表", exact: true });
+  const listToolbar = page.getByRole("toolbar", { name: "备忘录列表工具栏", exact: true });
+  const memoSort = listToolbar.getByRole("combobox", { name: "备忘录排序", exact: true });
   const collapseButton = page.getByRole("button", { name: "收起备忘录列表", exact: true });
   const expandButton = page.getByRole("button", { name: "展开备忘录列表", exact: true });
   await expect(collapseButton).toBeVisible();
   await expect(collapseButton).toHaveAttribute("aria-expanded", "true");
+  await expect(memoSort).toBeVisible();
+  await expect(
+    page
+      .getByRole("toolbar", { name: "备忘录工具栏", exact: true })
+      .getByRole("combobox", { name: "备忘录排序", exact: true }),
+  ).toHaveCount(0);
   await expect(memoList.getByRole("listitem").filter({ hasText: title })).toBeVisible();
 
   const expandedWidth = (await memoList.boundingBox())!.width;
@@ -22,6 +30,7 @@ test("备忘录列表可向左收起且只显示首图", async ({ page }) => {
   await expect(expandButton).toBeVisible();
   await expect(expandButton).toHaveAttribute("aria-expanded", "false");
   await expect(collapseButton).toHaveCount(0);
+  await expect(memoSort).toHaveCount(0);
   const collapsedWidth = (await memoList.boundingBox())!.width;
   expect(collapsedWidth).toBeLessThan(expandedWidth);
 
@@ -43,6 +52,7 @@ test("备忘录列表可向左收起且只显示首图", async ({ page }) => {
   await expect(expandButton).toBeVisible();
   await expandButton.click();
   await expect(collapseButton).toBeVisible();
+  await expect(memoSort).toBeVisible();
   await expect(
     memoList.getByRole("listitem").filter({ hasText: title }).getByText(title, { exact: true }),
   ).toBeVisible();

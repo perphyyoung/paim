@@ -721,7 +721,7 @@ onUnmounted(() => {
     <div
       role="toolbar"
       aria-label="备忘录工具栏"
-      class="grid shrink-0 grid-cols-[auto_minmax(0,1fr)_auto_auto] items-center gap-3 pb-4"
+      class="grid shrink-0 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 pb-4"
     >
       <button
         type="button"
@@ -749,14 +749,6 @@ onUnmounted(() => {
       >
         备忘录回收站
       </button>
-      <SortGroup
-        :model-value="sortBy"
-        :options="SORT_OPTIONS"
-        :desc="sortDesc"
-        select-label="备忘录排序"
-        @update:model-value="setSortBy"
-        @toggle-order="toggleSortDesc"
-      />
     </div>
 
     <div class="flex min-h-0 flex-1 overflow-hidden rounded-lg border border-gray-700 bg-gray-800">
@@ -768,9 +760,21 @@ onUnmounted(() => {
         ]"
       >
         <div
-          class="flex h-9 shrink-0 items-center justify-center border-b border-gray-700"
-          :class="listCollapsed ? 'px-1' : 'justify-end px-2'"
+          role="toolbar"
+          aria-label="备忘录列表工具栏"
+          class="flex h-9 shrink-0 items-center justify-center gap-1 border-b border-gray-700"
+          :class="listCollapsed ? 'px-1' : 'justify-between px-2'"
         >
+          <SortGroup
+            v-if="!listCollapsed"
+            size="sm"
+            :model-value="sortBy"
+            :options="SORT_OPTIONS"
+            :desc="sortDesc"
+            select-label="备忘录排序"
+            @update:model-value="setSortBy"
+            @toggle-order="toggleSortDesc"
+          />
           <button
             type="button"
             class="flex h-7 w-7 items-center justify-center rounded text-gray-400 transition-colors hover:bg-gray-700 hover:text-gray-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
