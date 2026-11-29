@@ -1141,9 +1141,14 @@ onUnmounted(() => {
             </div>
           </header>
 
-          <div id="memo-detail-body" class="min-h-0 flex-1 overflow-hidden">
+          <div
+            id="memo-detail-body"
+            role="group"
+            aria-label="正文区"
+            class="min-h-0 flex-1 overflow-hidden"
+          >
             <div v-if="detailLoading" class="memo-scroll h-full overflow-y-auto">
-              <div class="w-full max-w-[760px] space-y-4 px-8 py-8">
+              <div class="min-h-full w-full space-y-4 p-4">
                 <div class="h-7 w-1/2 animate-pulse rounded bg-gray-700/70"></div>
                 <div class="h-3 w-full animate-pulse rounded bg-gray-700/50"></div>
                 <div class="h-3 w-11/12 animate-pulse rounded bg-gray-700/50"></div>
@@ -1152,67 +1157,60 @@ onUnmounted(() => {
             </div>
 
             <template v-else-if="editing">
-              <div class="flex h-full min-h-0 flex-col">
+              <div v-if="editView === 'split'" class="grid h-full min-h-0 grid-cols-2">
+                <textarea
+                  ref="textareaEl"
+                  v-model="draftContent"
+                  class="memo-scroll h-full min-h-0 min-w-0 w-full resize-none border-0 bg-transparent p-4 text-[length:var(--fs-13)] leading-[1.75] text-gray-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-500"
+                  placeholder="Markdown 正文；用「添加引用」插入图像 / 提示词"
+                  aria-label="备忘录内容"
+                ></textarea>
                 <div
-                  v-if="editView === 'split'"
-                  class="grid min-h-0 flex-1 grid-cols-2 gap-4 px-8 py-4"
+                  role="region"
+                  aria-label="Markdown 预览"
+                  class="memo-scroll h-full min-h-0 min-w-0 w-full overflow-y-auto border-l border-gray-700 bg-transparent p-4"
                 >
-                  <textarea
-                    ref="textareaEl"
-                    v-model="draftContent"
-                    class="memo-scroll h-full min-h-0 w-full resize-none rounded-lg border border-gray-700 bg-gray-900/60 p-4 text-[length:var(--fs-13)] leading-[1.75] text-gray-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
-                    placeholder="Markdown 正文；用「添加引用」插入图像 / 提示词"
-                    aria-label="备忘录内容"
-                  ></textarea>
-                  <div
-                    role="region"
-                    aria-label="Markdown 预览"
-                    class="memo-scroll min-h-0 overflow-y-auto rounded-lg border border-gray-700 bg-gray-900/40 p-4"
-                  >
-                    <MemoMarkdownView
-                      :content="draftContent"
-                      :images="imageRefs"
-                      :prompts="promptRefs"
-                      @open-image="openImage"
-                      @open-prompt="openPrompt"
-                      @resize-image="openImageHeightPanel"
-                      @missing="onMissing"
-                    />
-                  </div>
+                  <MemoMarkdownView
+                    :content="draftContent"
+                    :images="imageRefs"
+                    :prompts="promptRefs"
+                    @open-image="openImage"
+                    @open-prompt="openPrompt"
+                    @resize-image="openImageHeightPanel"
+                    @missing="onMissing"
+                  />
                 </div>
+              </div>
 
-                <div v-else-if="editView === 'edit'" class="min-h-0 flex-1 p-4">
-                  <textarea
-                    ref="textareaEl"
-                    v-model="draftContent"
-                    class="memo-scroll h-full min-h-0 w-full resize-none rounded-lg border border-gray-700 bg-gray-900/60 p-4 text-[length:var(--fs-13)] leading-[1.75] text-gray-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
-                    placeholder="Markdown 正文；用「添加引用」插入图像 / 提示词"
-                    aria-label="备忘录内容"
-                  ></textarea>
-                </div>
+              <textarea
+                v-else-if="editView === 'edit'"
+                ref="textareaEl"
+                v-model="draftContent"
+                class="memo-scroll h-full min-h-0 w-full resize-none border-0 bg-transparent p-4 text-[length:var(--fs-13)] leading-[1.75] text-gray-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-500"
+                placeholder="Markdown 正文；用「添加引用」插入图像 / 提示词"
+                aria-label="备忘录内容"
+              ></textarea>
 
-                <div v-else class="memo-scroll min-h-0 flex-1 overflow-y-auto p-4">
-                  <div
-                    role="region"
-                    aria-label="Markdown 预览"
-                    class="min-h-full w-full rounded-lg border border-gray-700 bg-gray-900/40 p-4"
-                  >
-                    <MemoMarkdownView
-                      :content="draftContent"
-                      :images="imageRefs"
-                      :prompts="promptRefs"
-                      @open-image="openImage"
-                      @open-prompt="openPrompt"
-                      @resize-image="openImageHeightPanel"
-                      @missing="onMissing"
-                    />
-                  </div>
-                </div>
+              <div
+                v-else
+                role="region"
+                aria-label="Markdown 预览"
+                class="memo-scroll h-full min-h-0 w-full overflow-y-auto p-4"
+              >
+                <MemoMarkdownView
+                  :content="draftContent"
+                  :images="imageRefs"
+                  :prompts="promptRefs"
+                  @open-image="openImage"
+                  @open-prompt="openPrompt"
+                  @resize-image="openImageHeightPanel"
+                  @missing="onMissing"
+                />
               </div>
             </template>
 
             <div v-else-if="detail" class="memo-scroll h-full overflow-y-auto">
-              <div class="w-full max-w-[760px] px-8 py-8">
+              <div class="min-h-full w-full p-4">
                 <MemoMarkdownView
                   :content="detail.memo.content_md"
                   :images="imageRefs"

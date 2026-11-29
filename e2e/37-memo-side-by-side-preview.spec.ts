@@ -28,29 +28,43 @@ test("备忘录左右对照预览与自动保存", async ({ page }) => {
   await titleInput.fill("左右对照");
   await expect(titleInput).toHaveAttribute("aria-invalid", "false");
 
-  const detailRegion = page.getByRole("region", { name: "备忘录详情", exact: true });
-  const detailBox = await detailRegion.boundingBox();
-  expect(detailBox).not.toBeNull();
+  const contentArea = page.getByRole("group", { name: "正文区", exact: true });
+  const contentBox = (await contentArea.boundingBox())!;
+  expect(contentBox).not.toBeNull();
 
   await viewGroup.getByRole("button", { name: "预览", exact: true }).click();
   await expect(editor).toBeHidden();
   await expect(preview).toBeVisible();
-  const previewBox = await preview.boundingBox();
-  expect(previewBox).not.toBeNull();
-  expect(previewBox!.width).toBeGreaterThan(detailBox!.width - 80);
-  expect(previewBox!.height).toBeGreaterThanOrEqual(detailBox!.height - 120);
+  const previewBox = (await preview.boundingBox())!;
+  expect(Math.abs(previewBox.x - contentBox.x)).toBeLessThanOrEqual(2);
+  expect(Math.abs(previewBox.y - contentBox.y)).toBeLessThanOrEqual(2);
+  expect(Math.abs(previewBox.width - contentBox.width)).toBeLessThanOrEqual(2);
+  expect(Math.abs(previewBox.height - contentBox.height)).toBeLessThanOrEqual(2);
 
   await viewGroup.getByRole("button", { name: "源码", exact: true }).click();
   await expect(editor).toBeVisible();
   await expect(preview).toBeHidden();
-  const editorBox = await editor.boundingBox();
-  expect(editorBox).not.toBeNull();
-  expect(editorBox!.width).toBeGreaterThan(detailBox!.width - 80);
-  expect(editorBox!.height).toBeGreaterThanOrEqual(detailBox!.height - 120);
+  const editorBox = (await editor.boundingBox())!;
+  expect(Math.abs(editorBox.x - contentBox.x)).toBeLessThanOrEqual(2);
+  expect(Math.abs(editorBox.y - contentBox.y)).toBeLessThanOrEqual(2);
+  expect(Math.abs(editorBox.width - contentBox.width)).toBeLessThanOrEqual(2);
+  expect(Math.abs(editorBox.height - contentBox.height)).toBeLessThanOrEqual(2);
 
   await viewGroup.getByRole("button", { name: "分栏", exact: true }).click();
   await expect(editor).toBeVisible();
   await expect(preview).toBeVisible();
+  const splitEditorBox = (await editor.boundingBox())!;
+  const splitPreviewBox = (await preview.boundingBox())!;
+  const halfWidth = contentBox.width / 2;
+  expect(Math.abs(splitEditorBox.x - contentBox.x)).toBeLessThanOrEqual(2);
+  expect(Math.abs(splitEditorBox.y - contentBox.y)).toBeLessThanOrEqual(2);
+  expect(Math.abs(splitEditorBox.width - halfWidth)).toBeLessThanOrEqual(2);
+  expect(Math.abs(splitEditorBox.height - contentBox.height)).toBeLessThanOrEqual(2);
+  expect(Math.abs(splitPreviewBox.x - (contentBox.x + halfWidth))).toBeLessThanOrEqual(2);
+  expect(Math.abs(splitPreviewBox.y - contentBox.y)).toBeLessThanOrEqual(2);
+  expect(Math.abs(splitPreviewBox.width - halfWidth)).toBeLessThanOrEqual(2);
+  expect(Math.abs(splitPreviewBox.height - contentBox.height)).toBeLessThanOrEqual(2);
+  expect(splitPreviewBox.x - (splitEditorBox.x + splitEditorBox.width)).toBeLessThanOrEqual(2);
 
   await expect(statusBar.getByText("已保存", { exact: true })).toBeVisible();
   await expect(
