@@ -1,0 +1,8 @@
+{
+  "browser": {
+    "cdpEndpoint": "http://127.0.0.1:9333",
+    "cdpTimeout": 0
+  },
+  "outputDir": "../temp/pwcli-out",
+  "outputMode": "stdout"
+}

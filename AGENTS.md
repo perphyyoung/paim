@@ -20,7 +20,7 @@
 - `playwright-cli` 不支持 HMR，也不是测试运行器；Tauri 内嵌 `frontendDist` 没有 HMR。源码改后先 `pnpm build && node scripts/build-e2e.mjs`（或让 `pnpm e2e` 内含构建），再重启 CDP 实例并重新连接 / 打开页面；旧快照 ref 在 DOM 变化后失效，必须重新 `snapshot`。
 - 排查前先跑相关 `pnpm e2e ...` 并完整读取失败输出，确定失败用例、步骤与断言；不要直接从旧 CDP 会话猜定位器。
 - 用当前源码构建调试二进制，并以独立 `PAIM_DATA_DIR` / `WEBVIEW2_USER_DATA_FOLDER` / `--remote-debugging-port=<port>` 启动 Tauri 实例，避免污染开发实例。
-- CDP 配置写到不会被应用启动清空的位置（不要放 `temp/`）；临时配置放项目根，收尾用删除工具清理，禁止 `-f` / `force`。
+- CDP 配置固定在 `e2e/playwright-cli.cdp.json`，端口固定为 9333；不要放 `temp/`。自动快照输出到 `../temp/pwcli-out`；带 `--filename` 时路径相对当前工作目录，必须显式写 `temp/pwcli-out/<name>.yml`。若 9333 被占用，先释放端口，不常态化改配置。
 - `playwright-cli --config <config> open http://tauri.localhost` 后按失败步骤复现；用 `snapshot` 取 ref，`generate-locator <ref>` 生成语义定位器，必要时用 `eval` / `console` / `network` / `localstorage-*` / `screenshot` 查看真实状态。定位器仍须遵守本文件的 exact 与语义化规则。
 - 依赖 Tauri IPC 的路径必须在真实 Tauri WebView 里验证；不要只开普通浏览器的 dev URL 代替。
 - CLI 的临时探索不是回归结论：能复现、能生成定位器、能看清状态是它的价值；是否通过仍以 `pnpm e2e` / `pnpm check` 为准。
