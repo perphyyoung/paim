@@ -21,7 +21,7 @@
     "test": "pnpm test:ui && pnpm test:rs",
     "test:rs": "cargo test --quiet --manifest-path src-tauri/Cargo.toml",
     "test:ui": "vitest run --reporter=dot",
-    "e2e": "playwright test --config e2e/playwright.config.ts",
+    "e2e": "pnpm lint && pnpm lint:e2e-locators && playwright test --config e2e/playwright.config.ts",
     "lint": "oxlint src e2e",
     "lint:e2e-locators": "node scripts/check-e2e-locators.mjs",
     "quick": "pnpm format && pnpm lint && pnpm lint:e2e-locators && pnpm typecheck && pnpm check:rs && pnpm test:compile",

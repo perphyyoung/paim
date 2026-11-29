@@ -79,6 +79,7 @@ pnpm e2e              # 全部用例（文件间并行）
 pnpm e2e --grep 上传  # 单个用例
 ```
 
+- `pnpm e2e` 先跑 `pnpm lint`、`pnpm lint:e2e-locators`，再由 `globalSetup` 执行 `pnpm tauri build --debug --no-bundle`；该构建的 `beforeBuildCommand` 已包含 `pnpm typecheck && pnpm build`，因此 typecheck / build 仍是用例启动前的前置，但不重复跑。直接调用 `playwright test` 会绕过这些前置检查，不作为标准入口。
 - 首次运行 globalSetup 需编译 Rust；globalTimeout 10 分钟。
 - 测试期间会弹出多个应用窗口（每 worker 一个），属正常现象。
 - e2e 实例与正常 dev 实例（1420）互不干扰；若报「paim.db 被占用」，是上一轮异常退出泄漏的实例还开着数据目录，关闭它即可（`paim.log` 有记录）。
