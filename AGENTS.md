@@ -14,6 +14,18 @@
 - 按照暗色主题设计，无需考虑亮色主题和主题切换需求
 - 临时脚本以 tmp-\* 方式命名，会被 git 忽略
 
+## e2e 排查步骤
+
+- `playwright-cli` 是 e2e 的补充，不替代 `pnpm e2e`：用于在**构建后的真实 Tauri 应用**里交互式复现、读取可访问性快照、生成语义定位器、查看 console / network / storage、截图与验证临时交互。长期回归仍写进 `e2e/*.spec.ts`。
+- `playwright-cli` 不支持 HMR，也不是测试运行器；Tauri 内嵌 `frontendDist` 没有 HMR。源码改后先 `pnpm build && node scripts/build-e2e.mjs`（或让 `pnpm e2e` 内含构建），再重启 CDP 实例并重新连接 / 打开页面；旧快照 ref 在 DOM 变化后失效，必须重新 `snapshot`。
+- 排查前先跑相关 `pnpm e2e ...` 并完整读取失败输出，确定失败用例、步骤与断言；不要直接从旧 CDP 会话猜定位器。
+- 用当前源码构建调试二进制，并以独立 `PAIM_DATA_DIR` / `WEBVIEW2_USER_DATA_FOLDER` / `--remote-debugging-port=<port>` 启动 Tauri 实例，避免污染开发实例。
+- CDP 配置写到不会被应用启动清空的位置（不要放 `temp/`）；临时配置放项目根，收尾用删除工具清理，禁止 `-f` / `force`。
+- `playwright-cli --config <config> open http://tauri.localhost` 后按失败步骤复现；用 `snapshot` 取 ref，`generate-locator <ref>` 生成语义定位器，必要时用 `eval` / `console` / `network` / `localstorage-*` / `screenshot` 查看真实状态。定位器仍须遵守本文件的 exact 与语义化规则。
+- 依赖 Tauri IPC 的路径必须在真实 Tauri WebView 里验证；不要只开普通浏览器的 dev URL 代替。
+- CLI 的临时探索不是回归结论：能复现、能生成定位器、能看清状态是它的价值；是否通过仍以 `pnpm e2e` / `pnpm check` 为准。
+- 根据快照修正产品语义或 e2e 定位器后，重新构建并复跑相关 `pnpm e2e`，最后按质量门规则收尾。
+
 ## 环境要点（防踩坑）
 
 - **target 在共享目录（CARGO_TARGET_DIR，2026-09-26 起重新启用）**：环境变量为 Machine 级 `CARGO_TARGET_DIR=D:\cargo-shared-target`（多个 tauri 项目共用 target），产物在 `$env:CARGO_TARGET_DIR\debug\paim.exe`，**项目根下不再有 `target/`**。`scripts/gen-bindings.mjs` 按 `process.env.CARGO_TARGET_DIR ?? <项目根>/target` 解析（两边须保持一致；路径类怪问题先查这条）；e2e 独立用 `$env:CARGO_TARGET_DIR\e2e\debug\paim.exe`（`e2e/target-dir.ts` 统一计算，避免 custom-protocol 变体与 dev 互相顶掉指纹）。命令行按 **PowerShell 7** 写：取变量用 `$env:CARGO_TARGET_DIR`，串联用 `&&`（失败短路）/ `||`（兜底）——实测 `pnpm check` / `pnpm e2e` / `pnpm test:rs` 均正常。注意共享 target 是**全局一把锁**：两个项目同时 build 时后者只会 `Blocking waiting for file lock`（等待，不是失败）。历史上该变量曾掩盖兜底路径错误，见 docs/lessons.md 第 16 节。
