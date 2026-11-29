@@ -438,10 +438,7 @@ export async function gotoMemosPage(page: Page): Promise<void> {
 /// 新建一条备忘录（标题 + 正文），保存后等 toast 消失。
 /// 副作用：写库；保存后页面停留在该条的阅读态。
 export async function createMemoViaUI(page: Page, title: string, content: string): Promise<void> {
-  await page
-    .getByRole("toolbar", { name: "备忘录工具栏" })
-    .getByRole("button", { name: "新建备忘录", exact: true })
-    .click();
+  await page.getByRole("button", { name: "新建备忘录", exact: true }).click();
   const titleInput = page.getByLabel("备忘录标题", { exact: true });
   await expect(titleInput).toBeVisible();
   await titleInput.fill(title);

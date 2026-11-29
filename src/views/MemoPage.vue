@@ -721,15 +721,8 @@ onUnmounted(() => {
     <div
       role="toolbar"
       aria-label="备忘录工具栏"
-      class="grid shrink-0 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 pb-4"
+      class="grid shrink-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-3 pb-4"
     >
-      <button
-        type="button"
-        class="h-9 rounded-lg bg-blue-600 px-4 text-sm font-medium text-white transition-colors hover:bg-blue-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2 focus-visible:ring-offset-gray-900"
-        @click="startNew"
-      >
-        新建备忘录
-      </button>
       <SearchBar
         v-model="keyword"
         :regex-mode="regexMode"
@@ -755,7 +748,7 @@ onUnmounted(() => {
       <aside
         aria-label="备忘录列表"
         :class="[
-          'flex shrink-0 flex-col border-r border-gray-700 transition-[inline-size] duration-[120ms] motion-reduce:transition-none',
+          'relative flex shrink-0 flex-col border-r border-gray-700 transition-[inline-size] duration-[120ms] motion-reduce:transition-none',
           listCollapsed ? 'w-16' : 'w-[clamp(260px,22vw,340px)]',
         ]"
       >
@@ -800,7 +793,7 @@ onUnmounted(() => {
         <div
           id="memo-list-scroll"
           ref="listEl"
-          class="memo-scroll min-h-0 flex-1 overflow-y-auto"
+          class="memo-scroll min-h-0 flex-1 overflow-y-auto pb-16"
           role="list"
           @scroll="onListScroll"
         >
@@ -853,15 +846,10 @@ onUnmounted(() => {
             </div>
             <div>
               <p class="text-sm text-gray-300">还没有备忘录</p>
-              <p class="mt-1 text-xs text-gray-400">把图像、提示词和想法放在同一页</p>
+              <p class="mt-1 text-xs text-gray-400">
+                点击列表底部 + 新建，把图像、提示词和想法放在一起
+              </p>
             </div>
-            <button
-              type="button"
-              class="h-9 rounded-lg bg-blue-600 px-4 text-sm font-medium text-white hover:bg-blue-500"
-              @click="startNew"
-            >
-              新建备忘录
-            </button>
           </div>
 
           <template v-else>
@@ -964,6 +952,28 @@ onUnmounted(() => {
           @favorite="onBatchFavorite"
           @cancel="batch.exitBatch"
         />
+
+        <div
+          class="pointer-events-none absolute inset-x-0 z-10 flex justify-center"
+          :class="batch.batchOpen.value ? 'bottom-20' : 'bottom-4'"
+        >
+          <button
+            type="button"
+            class="pointer-events-auto flex h-11 w-11 items-center justify-center rounded-full bg-blue-600/80 text-white shadow-lg backdrop-blur-sm transition-[background-color,box-shadow,scale] hover:bg-blue-600 hover:shadow-xl active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 focus-visible:ring-offset-2 focus-visible:ring-offset-gray-800 motion-reduce:transition-none"
+            aria-label="新建备忘录"
+            title="新建备忘录"
+            @click="startNew"
+          >
+            <svg viewBox="0 0 24 24" fill="none" class="h-4 w-4" aria-hidden="true">
+              <path
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                d="M12 5v14M5 12h14"
+              />
+            </svg>
+          </button>
+        </div>
       </aside>
 
       <main
@@ -1273,15 +1283,10 @@ onUnmounted(() => {
           </div>
           <div>
             <p class="text-sm text-gray-300">选择一条备忘录</p>
-            <p class="mt-1 text-xs text-gray-400">或新建一条，把图像、提示词和想法放在一起</p>
+            <p class="mt-1 text-xs text-gray-400">
+              或点击列表底部 + 新建，把图像、提示词和想法放在一起
+            </p>
           </div>
-          <button
-            type="button"
-            class="h-9 rounded-lg bg-blue-600 px-4 text-sm font-medium text-white hover:bg-blue-500"
-            @click="startNew"
-          >
-            新建备忘录
-          </button>
         </div>
       </main>
     </div>

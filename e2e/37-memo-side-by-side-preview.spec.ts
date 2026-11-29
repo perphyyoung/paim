@@ -4,10 +4,7 @@ import { gotoImagesPage, gotoMemosPage, test } from "./e2e-helpers";
 /// 编辑态默认左右对照：左侧输入 Markdown，右侧实时预览；三态切换保持 textarea / 预览互斥。
 test("备忘录左右对照预览与自动保存", async ({ page }) => {
   await gotoMemosPage(page);
-  await page
-    .getByRole("toolbar", { name: "备忘录工具栏" })
-    .getByRole("button", { name: "新建备忘录", exact: true })
-    .click();
+  await page.getByRole("button", { name: "新建备忘录", exact: true }).click();
 
   const viewGroup = page.getByRole("group", { name: "编辑视图" });
   const editor = page.getByLabel("备忘录内容", { exact: true });
