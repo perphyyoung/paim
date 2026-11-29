@@ -8,6 +8,8 @@ import { computed, nextTick, onUnmounted, ref, watch } from "vue";
 import { commands, type MergePromptsPreview } from "@/bindings";
 import { commonText, diffTokens, type DiffToken } from "@/features/prompt/promptDiff";
 import { resolveThumbUrls } from "@/utils/thumbUrls";
+import ConfirmDialog from "@/components/ConfirmDialog.vue";
+import { useConfirm } from "@/components/useConfirm";
 import MergePromptImagePreview from "@/components/MergePromptImagePreview.vue";
 import { ModalZ } from "@/utils/modalZ";
 
@@ -23,6 +25,16 @@ const emit = defineEmits<{ close: []; merged: [newId: string] }>();
 const loading = ref(false);
 const saving = ref(false);
 const error = ref("");
+const {
+  confirmOpen,
+  confirmTitle,
+  confirmMessage,
+  confirmText,
+  confirmWarning,
+  ask,
+  cancelConfirm,
+  confirmAction,
+} = useConfirm();
 const preview = ref<MergePromptsPreview | null>(null);
 const mergedContent = ref("");
 /// 源提示词区高度（px）：拖动与「目标提示词」编辑区之间的分界面调节；打开时恢复默认
@@ -125,6 +137,10 @@ async function loadThumbs(seq: number) {
 function onKeydown(e: KeyboardEvent) {
   if (e.key !== "Escape" || saving.value) return;
   e.stopPropagation();
+  if (confirmOpen.value) {
+    cancelConfirm();
+    return;
+  }
   emit("close");
 }
 watch(
@@ -140,11 +156,7 @@ onUnmounted(() => {
   document.body.classList.remove("select-none");
 });
 
-async function doMerge() {
-  if (!mergedContent.value.trim()) {
-    error.value = "合并内容不能为空";
-    return;
-  }
+async function performMerge() {
   saving.value = true;
   error.value = "";
   try {
@@ -155,6 +167,22 @@ async function doMerge() {
   } finally {
     saving.value = false;
   }
+}
+
+function doMerge() {
+  if (!mergedContent.value.trim()) {
+    error.value = "合并内容不能为空";
+    return;
+  }
+  if (preview.value?.vec_invalidated) {
+    ask(
+      "至少一条源提示词已建立相似度向量；合并会生成新提示词且不继承向量，合并后需要在设置页手动增量索引，是否确认合并？",
+      { title: "确认合并", confirmText: "合并", warning: true },
+      () => performMerge(),
+    );
+    return;
+  }
+  void performMerge();
 }
 </script>
 
@@ -373,5 +401,15 @@ async function doMerge() {
         </div>
       </div>
     </div>
+
+    <ConfirmDialog
+      :open="confirmOpen"
+      :title="confirmTitle"
+      :message="confirmMessage"
+      :confirm-text="confirmText"
+      :warning="confirmWarning"
+      @confirm="confirmAction"
+      @cancel="cancelConfirm"
+    />
   </Teleport>
 </template>

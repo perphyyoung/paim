@@ -737,6 +737,8 @@ export type MergePromptsPreview = {
 	merged_note: string,
 	is_favorite: boolean,
 	is_safe: boolean,
+	/**  任一侧已建立向量：合并会新建无向量的提示词并软删源项，需警告。 */
+	vec_invalidated: boolean,
 };
 
 /**

@@ -646,7 +646,10 @@ test("合并提示词后：图像详情的关联提示词应换成合并后的�
   const mergeDialog = page.getByRole("dialog", { name: "合并提示词" });
   await expect(mergeDialog).toBeVisible({ timeout: 3_000 });
   const mergedContent = await mergeDialog.getByRole("textbox", { name: "目标提示词" }).inputValue();
-  await mergeDialog.getByRole("button", { name: "合并" }).click();
+  await mergeDialog.getByRole("button", { name: "合并", exact: true }).click();
+  const confirm = page.getByRole("dialog", { name: "确认合并", exact: true });
+  await expect(confirm).toBeVisible();
+  await confirm.getByRole("button", { name: "合并", exact: true }).click();
   await expectToastAndDismiss(page, "已合并为 1 条提示词");
   await expect(page.getByRole("dialog")).toHaveCount(0, { timeout: 5_000 });
   e2eLog.info("[step] 提示词已合并并回到主页");

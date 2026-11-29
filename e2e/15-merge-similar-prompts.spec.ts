@@ -161,7 +161,22 @@ test("提示词源：点结果卡合并图标 → 新条承接共享图像，原
   e2eLog.info("[step] 顶部红段按光标位置依次插入，自动补空格");
 
   const mergedContent = await contentBox.inputValue();
-  await mergeDialog.getByRole("button", { name: "合并" }).click();
+  await mergeDialog.getByRole("button", { name: "合并", exact: true }).click();
+
+  // 两侧都已索引：合并前的警告确认，确认按钮为琥珀警告色
+  const confirm = page.getByRole("dialog", { name: "确认合并", exact: true });
+  await expect(confirm).toBeVisible();
+  await expect(confirm.getByText("手动增量索引")).toBeVisible();
+  await expect(confirm.getByRole("button", { name: "合并", exact: true })).toHaveClass(
+    /bg-amber-500/,
+  );
+  await confirm.getByRole("button", { name: "取消", exact: true }).click();
+  await expect(confirm).toBeHidden();
+  await expect(mergeDialog).toBeVisible();
+
+  await mergeDialog.getByRole("button", { name: "合并", exact: true }).click();
+  await expect(confirm).toBeVisible();
+  await confirm.getByRole("button", { name: "合并", exact: true }).click();
 
   // 全部弹窗收起、toast 反馈
   await expectToastAndDismiss(page, "已合并为 1 条提示词");

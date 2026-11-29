@@ -57,10 +57,13 @@
 1. Warning — 琥珀实心（警告确认）
 
    - 非破坏性但会造成可恢复代价的确认键使用琥珀实心，配深色文字保证对比度：
+
     ```html
     <button class="rounded-lg bg-amber-500 px-4 py-2 text-sm font-medium text-gray-900 transition-colors hover:bg-amber-500" />
     ```
+
    - 必须在弹窗文案里写明后果，不允许只靠颜色表达警告。
+   - 适用范围：提示词实质修改导致向量失效、已索引提示词合并导致新条不继承向量。
 
 1. Danger — 红色（破坏性）
 

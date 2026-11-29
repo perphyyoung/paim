@@ -37,6 +37,8 @@ pub struct MergePromptsPreview {
     pub merged_note: String,
     pub is_favorite: bool,
     pub is_safe: bool,
+    /// 任一侧已建立向量：合并会新建无向量的提示词并软删源项，需警告。
+    pub vec_invalidated: bool,
 }
 
 /// 取一条「存在且未软删」的提示词，否则报错。
@@ -101,6 +103,7 @@ pub fn preview(conn: &Connection, a_id: &str, b_id: &str) -> Result<MergePrompts
         merged_note,
         is_favorite: a.is_favorite || b.is_favorite,
         is_safe: a.is_safe && b.is_safe,
+        vec_invalidated: a.has_vec || b.has_vec,
     })
 }
 

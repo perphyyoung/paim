@@ -47,6 +47,32 @@ fn preview_reports_union_counts_and_flags() {
     assert_eq!(p.a.content, "1girl, solo, red dress");
     assert_eq!(p.a.first_image_id.as_deref(), Some("i1"));
     assert_eq!(p.b.first_image_id.as_deref(), Some("i2"));
+    assert!(!p.vec_invalidated, "两侧未索引时无需警告");
+}
+
+#[test]
+fn preview_reports_vec_invalidation_when_either_source_indexed() {
+    let (_dir, db) = setup();
+    let conn = db.0.lock().unwrap();
+    seed(&conn);
+
+    assert!(!preview(&conn, "pa", "pb").unwrap().vec_invalidated);
+
+    conn.execute("UPDATE prompts SET vec = X'00' WHERE id = 'pa'", [])
+        .unwrap();
+    assert!(
+        preview(&conn, "pa", "pb").unwrap().vec_invalidated,
+        "源1 已索引时合并会使向量失效"
+    );
+
+    conn.execute("UPDATE prompts SET vec = NULL WHERE id = 'pa'", [])
+        .unwrap();
+    conn.execute("UPDATE prompts SET vec = X'00' WHERE id = 'pb'", [])
+        .unwrap();
+    assert!(
+        preview(&conn, "pa", "pb").unwrap().vec_invalidated,
+        "源2 已索引时合并会使向量失效"
+    );
 }
 
 #[test]
