@@ -491,6 +491,54 @@ fn relate_images_with_safe_syncs_only_new_relations() {
 }
 
 #[test]
+fn relate_images_with_safe_appends_after_existing_sort_order() {
+    let (dir, db) = setup_image_db();
+    let conn = db.0.lock().unwrap();
+    let existing_src = dir.join("existing.png");
+    let new_src = dir.join("new.png");
+    make_png(&existing_src, 21, 21, 21);
+    make_png(&new_src, 22, 22, 22);
+    let (existing, _) = import_with(
+        &conn,
+        &dir.join("images"),
+        &dir.join("thumbnails"),
+        existing_src.to_str().unwrap(),
+    )
+    .unwrap();
+    let (new_image, _) = import_with(
+        &conn,
+        &dir.join("images"),
+        &dir.join("thumbnails"),
+        new_src.to_str().unwrap(),
+    )
+    .unwrap();
+    conn.execute(
+        "INSERT INTO prompts(id, title, content, is_safe) VALUES ('p2', 't', 'c', 1)",
+        [],
+    )
+    .unwrap();
+    conn.execute(
+        "INSERT INTO prompt_image_relations(prompt_id, image_id, sort_order)
+         VALUES ('p2', ?1, 7)",
+        [&existing.id],
+    )
+    .unwrap();
+
+    assert_eq!(
+        relate_images_to_prompt_with_safe(&conn, "p2", &[new_image.id.clone()]).unwrap(),
+        1
+    );
+    let order: i64 = conn
+        .query_row(
+            "SELECT sort_order FROM prompt_image_relations WHERE prompt_id = 'p2' AND image_id = ?1",
+            [&new_image.id],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert_eq!(order, 8, "新关联应追加到最大 sort_order 之后");
+}
+
+#[test]
 fn purge_image_refreshes_related_prompt_updated_at() {
     let (dir, db) = setup_image_db();
     let conn = db.0.lock().unwrap();

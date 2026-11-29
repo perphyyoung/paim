@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // 提示词详情弹窗：展示/编辑标题、内容、翻译、备注，标签增删，关联图像网格查看/移除。
-import { computed, ref, toRef, watch } from "vue";
+import { computed, nextTick, ref, toRef, watch } from "vue";
 import { absolutePathToAssetUrl } from "@/utils/assetUrl";
 import { commands, type PromptCard } from "@/bindings";
 import { useToast } from "@/components/useToast";
@@ -90,6 +90,7 @@ const note = ref("");
 // 标签与关联图像
 const tags = ref<{ id: number; name: string }[]>([]);
 const relatedImages = ref<RelatedImage[]>([]);
+const relatedImagesScrollEl = ref<HTMLElement | null>(null);
 const imagesLoading = ref(false);
 
 // 标签走实体级缓存（与图像详情对称）：命中同步显示，未命中再拉一次
@@ -149,6 +150,15 @@ async function reloadRelatedImages() {
   const p = current.value;
   if (p) relatedImagesCache.invalidate(p.id);
   await loadRelatedImages();
+}
+
+/** 新关联固定追加到末尾；导入后滚到底部即可看到新图。 */
+async function scrollRelatedImagesToEnd() {
+  await nextTick();
+  const el = relatedImagesScrollEl.value;
+  if (!el) return;
+  const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  el.scrollTo({ top: el.scrollHeight, behavior: reduceMotion ? "auto" : "smooth" });
 }
 
 function syncFields() {
@@ -715,6 +725,7 @@ async function importFromExternal() {
   try {
     const res = await commands.addImagesToPrompt(p.id, paths);
     await reloadRelatedImages();
+    await scrollRelatedImagesToEnd();
     notifyUpdated();
     if (res.errors.length > 0) {
       showToast(`导入 ${res.results.length} 张，失败 ${res.errors.length} 张`, "warning");
@@ -737,6 +748,7 @@ function importFromPicker() {
 async function onPickerImported() {
   pickerOpen.value = false;
   await reloadRelatedImages();
+  await scrollRelatedImagesToEnd();
   notifyUpdated();
   showToast("已关联所选图像", "success");
 }
@@ -820,7 +832,12 @@ async function onPickerImported() {
               </button>
             </div>
           </div>
-          <div class="flex-1 overflow-auto p-4">
+          <div
+            ref="relatedImagesScrollEl"
+            role="region"
+            aria-label="关联图像列表"
+            class="flex-1 overflow-auto p-4"
+          >
             <div
               v-if="relatedImages.length === 0 && !imagesLoading"
               class="rounded-lg border border-dashed p-8 text-center text-sm text-gray-500 border-gray-600"

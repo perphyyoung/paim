@@ -1400,7 +1400,7 @@ fn unix_to_yyyymm(secs: i64) -> String {
 }
 
 /// 将一批图片关联到提示词，并把本次**新增关联**的图像安全评级同步为提示词的安全评级。
-/// 已存在的关联不改写图像安全评级，避免覆盖用户后来单独调整过的值。
+/// 新关联按传入顺序追加到 sort_order 末尾；已存在的关联不改写安全评级与排序。
 pub fn relate_images_to_prompt_with_safe(
     conn: &Connection,
     prompt_id: &str,
@@ -1416,11 +1416,19 @@ pub fn relate_images_to_prompt_with_safe(
         .ok_or_else(|| AppError::Message("提示词不存在或已删除".into()))?;
 
     let tx = conn.unchecked_transaction()?;
+    let mut next_order: i64 = tx.query_row(
+        "SELECT COALESCE(MAX(sort_order) + 1, 0)
+         FROM prompt_image_relations
+         WHERE prompt_id = ?1",
+        rusqlite::params![prompt_id],
+        |r| r.get(0),
+    )?;
     let mut count = 0usize;
     for image_id in image_ids {
         let inserted = tx.execute(
-            "INSERT OR IGNORE INTO prompt_image_relations(prompt_id, image_id) VALUES (?1, ?2)",
-            rusqlite::params![prompt_id, image_id],
+            "INSERT OR IGNORE INTO prompt_image_relations(prompt_id, image_id, sort_order)
+             VALUES (?1, ?2, ?3)",
+            rusqlite::params![prompt_id, image_id, next_order],
         )?;
         if inserted > 0 {
             tx.execute(
@@ -1434,6 +1442,7 @@ pub fn relate_images_to_prompt_with_safe(
                 rusqlite::params![prompt_id],
             )?;
             count += inserted;
+            next_order += 1;
         }
     }
     tx.commit()?;
