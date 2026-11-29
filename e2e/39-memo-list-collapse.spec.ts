@@ -26,7 +26,9 @@ test("备忘录列表可向左收起且只显示首图", async ({ page }) => {
   expect(collapsedWidth).toBeLessThan(expandedWidth);
 
   const row = memoList.getByRole("listitem").filter({ hasText: title });
-  await expect(row.getByTitle("首图占位", { exact: true })).toBeVisible();
+  await expect(row.getByTitle(title, { exact: true })).toBeVisible();
+  await row.getByTitle(title, { exact: true }).hover();
+  await expect(row.getByTitle(title, { exact: true })).toHaveAttribute("title", title);
   await expect(row.getByText(title, { exact: true })).toBeAttached();
   await expect(row.getByText(title, { exact: true })).toHaveCSS("clip-path", "inset(50%)");
   await expect(row.getByRole("checkbox")).toHaveCount(0);

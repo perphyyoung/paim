@@ -899,13 +899,14 @@ onUnmounted(() => {
                 v-if="cardThumb(memo)"
                 :src="cardThumb(memo)"
                 alt=""
+                :title="listCollapsed ? memoDisplayTitle(memo) : undefined"
                 class="h-10 w-10 shrink-0 rounded-md border border-gray-700 object-cover"
                 decoding="async"
               />
               <div
                 v-else
                 class="flex h-10 w-10 shrink-0 items-center justify-center rounded-md border border-gray-700 bg-gray-900/50 text-gray-500"
-                title="首图占位"
+                :title="listCollapsed ? memoDisplayTitle(memo) : undefined"
               >
                 <svg
                   viewBox="0 0 24 24"
