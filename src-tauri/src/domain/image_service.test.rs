@@ -2,9 +2,9 @@
 
 use super::{
     compress_png_to_webp, filter_sql, filter_sql_with_mode, first_prompts_for_trashed, import_with,
-    list_ids, list_page, list_related_prompts, parse_webp_chunks, replace_image_with,
-    sanitize_file_stem, special_tags_counts, thumbs_for, update_detail, write_webp_workflow,
-    ImageReplaceOutcome, PaginatedImages,
+    list_ids, list_page, list_related_prompts, parse_webp_chunks,
+    relate_images_to_prompt_with_safe, replace_image_with, sanitize_file_stem, special_tags_counts,
+    thumbs_for, update_detail, write_webp_workflow, ImageReplaceOutcome, PaginatedImages,
 };
 use crate::domain::list_query::{ListQuery, SearchMode};
 use crate::domain::similarity_service;
@@ -434,6 +434,60 @@ fn relate_image_to_prompt_refreshes_both_updated_at() {
         })
         .unwrap();
     assert_eq!(prompt_at2, "2000-01-01T00:00:00.000Z", "重复关联不应刷新");
+}
+
+#[test]
+fn relate_images_with_safe_syncs_only_new_relations() {
+    let (dir, db) = setup_image_db();
+    let conn = db.0.lock().unwrap();
+    let src = dir.join("src.png");
+    make_png(&src, 11, 11, 11);
+    let (img, _) = import_with(
+        &conn,
+        &dir.join("images"),
+        &dir.join("thumbnails"),
+        src.to_str().unwrap(),
+    )
+    .unwrap();
+    conn.execute(
+        "INSERT INTO prompts(id, title, content, is_safe) VALUES ('p1', 't', 'c', 0)",
+        [],
+    )
+    .unwrap();
+    conn.execute(
+        "UPDATE images SET is_safe = 1 WHERE id = ?1",
+        rusqlite::params![img.id],
+    )
+    .unwrap();
+
+    let first = relate_images_to_prompt_with_safe(&conn, "p1", &[img.id.clone()]).unwrap();
+    assert_eq!(first, 1);
+    let safe: i64 = conn
+        .query_row("SELECT is_safe FROM images WHERE id = ?1", [&img.id], |r| {
+            r.get(0)
+        })
+        .unwrap();
+    assert_eq!(safe, 0, "新关联的图像应继承提示词安全评级");
+
+    // 已关联的图像再次导入不覆盖用户后续单独调整过的安全评级
+    conn.execute(
+        "UPDATE images SET is_safe = 1 WHERE id = ?1",
+        rusqlite::params![img.id],
+    )
+    .unwrap();
+    let again = relate_images_to_prompt_with_safe(&conn, "p1", &[img.id.clone()]).unwrap();
+    assert_eq!(again, 0);
+    let safe_after: i64 = conn
+        .query_row("SELECT is_safe FROM images WHERE id = ?1", [&img.id], |r| {
+            r.get(0)
+        })
+        .unwrap();
+    assert_eq!(safe_after, 1, "重复关联不应改写已有图像");
+
+    assert!(
+        relate_images_to_prompt_with_safe(&conn, "missing", &[img.id]).is_err(),
+        "提示词不存在应报错"
+    );
 }
 
 #[test]

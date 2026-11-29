@@ -37,6 +37,7 @@ export const commands = {
 	createPromptWithImages: (content: string, title: string | null, imagePaths: string[]) => __TAURI_INVOKE<CreatePromptWithImagesResult>("create_prompt_with_images", { content, title, imagePaths }),
 	/**
 	 *  为已存在的提示词导入外部图像并关联（复用导入 + 幂等关联），供详情页「从外界导入」。
+	 *  本次新增关联的图像安全评级同步为提示词的安全评级；
 	 *  图片走「无锁预处理 + 短锁入库 / 关联」，与 `import_images` 同一条管线。
 	 */
 	addImagesToPrompt: (promptId: string, imagePaths: string[]) => __TAURI_INVOKE<ImageImportBatchResult>("add_images_to_prompt", { promptId, imagePaths }),
@@ -140,7 +141,10 @@ export const commands = {
 	updateImageDetail: (id: string, fileName: string | null, note: string | null, isFavorite: boolean | null, isSafe: boolean | null) => __TAURI_INVOKE<Image>("update_image_detail", { id, fileName, note, isFavorite, isSafe }),
 	/**  为指定图像新建提示词并关联（复用 create_prompt + relate），供图像详情「新建提示词」。 */
 	createPromptForImage: (content: string, imageId: string) => __TAURI_INVOKE<null>("create_prompt_for_image", { content, imageId }),
-	/**  将一批已存在的图像关联到指定提示词（幂等，不重新导入文件），供详情页「从图像选择界面导入」。 */
+	/**
+	 *  将一批已存在的图像关联到指定提示词（幂等，不重新导入文件），并把本次新增关联的图像
+	 *  安全评级同步为提示词的安全评级，供详情页「从图像选择界面导入」。
+	 */
 	relateImagesToPrompt: (promptId: string, imageIds: string[]) => __TAURI_INVOKE<number>("relate_images_to_prompt", { promptId, imageIds }),
 	/**  返回回收站中的图像（已移入回收站），与 list_trashed_prompts 对称。 */
 	listTrashedImages: () => __TAURI_INVOKE<ImageCard[]>("list_trashed_images"),

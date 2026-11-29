@@ -1399,6 +1399,47 @@ fn unix_to_yyyymm(secs: i64) -> String {
     format!("{:04}{:02}", year, m)
 }
 
+/// 将一批图片关联到提示词，并把本次**新增关联**的图像安全评级同步为提示词的安全评级。
+/// 已存在的关联不改写图像安全评级，避免覆盖用户后来单独调整过的值。
+pub fn relate_images_to_prompt_with_safe(
+    conn: &Connection,
+    prompt_id: &str,
+    image_ids: &[String],
+) -> std::result::Result<usize, AppError> {
+    let is_safe: i64 = conn
+        .query_row(
+            "SELECT is_safe FROM prompts WHERE id = ?1 AND is_deleted = 0",
+            rusqlite::params![prompt_id],
+            |r| r.get(0),
+        )
+        .optional()?
+        .ok_or_else(|| AppError::Message("提示词不存在或已删除".into()))?;
+
+    let tx = conn.unchecked_transaction()?;
+    let mut count = 0usize;
+    for image_id in image_ids {
+        let inserted = tx.execute(
+            "INSERT OR IGNORE INTO prompt_image_relations(prompt_id, image_id) VALUES (?1, ?2)",
+            rusqlite::params![prompt_id, image_id],
+        )?;
+        if inserted > 0 {
+            tx.execute(
+                "UPDATE images SET is_safe = ?1,
+                    updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now')
+                 WHERE id = ?2",
+                rusqlite::params![is_safe, image_id],
+            )?;
+            tx.execute(
+                "UPDATE prompts SET updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id = ?1",
+                rusqlite::params![prompt_id],
+            )?;
+            count += inserted;
+        }
+    }
+    tx.commit()?;
+    Ok(count)
+}
+
 /// 将图片关联到已存在的提示词（幂等），返回实际新增的关联数；供新建提示词选择图像时使用。
 /// 关联视为双向内容变更，同步提示词与图像两侧的 updated_at。
 pub fn relate_image_to_prompt(

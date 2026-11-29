@@ -461,6 +461,7 @@ pub async fn remove_image_from_prompt(
 }
 
 /// 为已存在的提示词导入外部图像并关联（复用导入 + 幂等关联），供详情页「从外界导入」。
+/// 本次新增关联的图像安全评级同步为提示词的安全评级；
 /// 图片走「无锁预处理 + 短锁入库 / 关联」，与 `import_images` 同一条管线。
 #[tauri::command]
 #[specta::specta]
@@ -477,10 +478,9 @@ pub async fn add_images_to_prompt(
         match crate::commands::image::import_one(&db, &app, path).await {
             Ok((image, is_duplicate)) => {
                 let pid = prompt_id.clone();
-                let image_id = image.id.clone();
+                let image_ids = vec![image.id.clone()];
                 if let Err(e) = db::blocking(&db, move |conn| {
-                    image_service::relate_image_to_prompt(conn, &pid, &image_id)
-                        .map_err(AppError::from)
+                    image_service::relate_images_to_prompt_with_safe(conn, &pid, &image_ids)
                 })
                 .await
                 {

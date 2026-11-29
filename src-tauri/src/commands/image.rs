@@ -364,7 +364,8 @@ pub async fn image_special_tags_counts(
     .await
 }
 
-/// 将一批已存在的图像关联到指定提示词（幂等，不重新导入文件），供详情页「从图像选择界面导入」。
+/// 将一批已存在的图像关联到指定提示词（幂等，不重新导入文件），并把本次新增关联的图像
+/// 安全评级同步为提示词的安全评级，供详情页「从图像选择界面导入」。
 #[tauri::command]
 #[specta::specta]
 pub async fn relate_images_to_prompt(
@@ -373,12 +374,7 @@ pub async fn relate_images_to_prompt(
     image_ids: Vec<String>,
 ) -> Result<usize, AppError> {
     db::blocking(&db, move |conn| {
-        let mut count = 0usize;
-        for id in &image_ids {
-            count += image_service::relate_image_to_prompt(conn, &prompt_id, id)
-                .map_err(|e| AppError::Message(e.to_string()))? as usize;
-        }
-        Ok(count)
+        image_service::relate_images_to_prompt_with_safe(conn, &prompt_id, &image_ids)
     })
     .await
 }
