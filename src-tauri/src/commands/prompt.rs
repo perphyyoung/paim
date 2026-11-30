@@ -170,7 +170,7 @@ pub async fn preview_merge_prompts(
     .await
 }
 
-/// 合并两条提示词：新建一条（标题用新 id、译文空、note 合并），图像/标签取并集，原两条软删。
+/// 合并两条提示词：新建一条（标题用新 id、译文空、remark 合并），图像/标签取并集，原两条软删。
 #[tauri::command]
 #[specta::specta]
 pub async fn merge_prompts(
@@ -349,18 +349,18 @@ pub async fn update_prompt_detail(
     title: Option<String>,
     content: Option<String>,
     content_translate: Option<String>,
-    note: Option<String>,
+    remark: Option<String>,
     is_favorite: Option<bool>,
     is_safe: Option<bool>,
 ) -> Result<prompt_service::Prompt, AppError> {
     let _timed = crate::commands::timed("update_prompt_detail");
     // 只记「哪些字段要写」，不把提示词正文灌进日志
     crate::log_debug!(
-        "update_prompt_detail 字段 id={id} title={} content={} translate={} note={} favorite={} safe={}",
+        "update_prompt_detail 字段 id={id} title={} content={} translate={} remark={} favorite={} safe={}",
         title.is_some(),
         content.is_some(),
         content_translate.is_some(),
-        note.is_some(),
+        remark.is_some(),
         is_favorite.is_some(),
         is_safe.is_some()
     );
@@ -371,7 +371,7 @@ pub async fn update_prompt_detail(
             title,
             content,
             content_translate,
-            note,
+            remark,
             is_favorite,
             is_safe,
         )

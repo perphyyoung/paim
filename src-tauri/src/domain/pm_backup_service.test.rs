@@ -42,6 +42,12 @@ fn build_pm_db_bytes(dir: &Path) -> Vec<u8> {
     let db_path = dir.join("prompt-manager.db");
     {
         let conn = db::open_connection(db_path.clone()).expect("init pm db");
+        // PM 源 schema 仍使用 note；本测试夹具模拟真实 PM 导出库。
+        conn.execute_batch(
+            "ALTER TABLE prompts RENAME COLUMN remark TO note;
+             ALTER TABLE images RENAME COLUMN remark TO note;",
+        )
+        .expect("restore pm note columns");
         conn.execute_batch(
             "INSERT INTO prompts (id, title, content, created_at, updated_at, is_favorite)
              VALUES ('pmt_20260607003952_2cj6k', 't1', 'c1', '2026-06-07T00:39:52.000Z', '2026-06-07T00:39:52.000Z', 1),

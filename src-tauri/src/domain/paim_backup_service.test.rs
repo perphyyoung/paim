@@ -252,12 +252,12 @@ fn legacy_v1_db_without_vec_imports_and_migrates() {
              CREATE TABLE images_v1 AS
                SELECT id,file_name,stored_name,relative_path,thumbnail_path,md5,width,height,
                       file_size,gen_params,is_deleted,deleted_at,is_favorite,is_safe,
-                      created_at,updated_at,note FROM images;
+                      created_at,updated_at,remark FROM images;
              DROP TABLE images;
              ALTER TABLE images_v1 RENAME TO images;
              CREATE TABLE prompts_v1 AS
                SELECT id,title,content,content_translate,created_at,updated_at,is_deleted,
-                      deleted_at,is_favorite,is_safe,note FROM prompts;
+                      deleted_at,is_favorite,is_safe,remark FROM prompts;
              DROP TABLE prompts;
              ALTER TABLE prompts_v1 RENAME TO prompts;
              PRAGMA wal_checkpoint(TRUNCATE);",

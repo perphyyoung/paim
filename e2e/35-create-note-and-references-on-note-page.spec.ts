@@ -1,28 +1,28 @@
 /**
- * 备忘录主页核心链路：新建 → 插入图像 / 提示词引用 → 保存 → 阅读态跳转对侧详情。
+ * 笔记主页核心链路：新建 → 插入图像 / 提示词引用 → 保存 → 阅读态跳转对侧详情。
  * 引用以 Markdown 占位符存储，保存时由后端重建关系表；本用例同时直查库确认关系。
  */
 import path from "node:path";
 import { expect } from "@playwright/test";
 import {
   closeDetail,
-  createMemoViaUI,
+  createNoteViaUI,
   findPromptIdByContent,
-  gotoMemosPage,
+  gotoNotesPage,
   invokeCommand,
   test,
   uploadImagesWithPrompt,
 } from "./e2e-helpers";
 import { e2eLog } from "./e2e-logger";
 
-interface MemoDetailForAssert {
-  memo: { content_md: string };
+interface NoteDetailForAssert {
+  note: { content_md: string };
   images: { source_id: string }[];
   prompts: { source_id: string }[];
 }
 
-test("新建备忘录并引用图像与提示词", async ({ page, app }) => {
-  const promptContent = `e2e 备忘录引用提示词 ${Date.now()}`;
+test("新建笔记并引用图像与提示词", async ({ page, app }) => {
+  const promptContent = `e2e 笔记引用提示词 ${Date.now()}`;
   const imagePaths = app.mockImagePaths.slice(0, 2);
   const fileNames = imagePaths.map((p) => path.basename(p));
   const { imageIds, promptContent: createdPrompt } = await uploadImagesWithPrompt(
@@ -34,9 +34,9 @@ test("新建备忘录并引用图像与提示词", async ({ page, app }) => {
   const promptId = await findPromptIdByContent(page, createdPrompt);
   e2eLog.info(`[step] 已准备两张图像 ${imageIds.join(" / ")} / 提示词 ${promptId}`);
 
-  await gotoMemosPage(page);
-  const title = `e2e 备忘录 ${Date.now()}`;
-  await createMemoViaUI(page, title, "第一段正文");
+  await gotoNotesPage(page);
+  const title = `e2e 笔记 ${Date.now()}`;
+  await createNoteViaUI(page, title, "第一段正文");
   await expect(page.getByText(title, { exact: true }).first()).toBeVisible();
 
   await page.getByRole("button", { name: "添加引用", exact: true }).click();
@@ -82,28 +82,28 @@ test("新建备忘录并引用图像与提示词", async ({ page, app }) => {
   await expect(
     page.getByRole("status", { name: "自动保存状态" }).getByText("已保存", { exact: true }),
   ).toBeVisible();
-  e2eLog.info("[step] 备忘录已自动保存（含两类引用）");
+  e2eLog.info("[step] 笔记已自动保存（含两类引用）");
 
-  const detailPane = page.getByRole("region", { name: "备忘录详情", exact: true });
-  const memoList = page.getByRole("complementary", { name: "备忘录列表", exact: true });
-  const memoRow = memoList.getByRole("listitem").filter({ hasText: title });
+  const detailPane = page.getByRole("region", { name: "笔记详情", exact: true });
+  const noteList = page.getByRole("complementary", { name: "笔记列表", exact: true });
+  const noteRow = noteList.getByRole("listitem").filter({ hasText: title });
   await expect(
-    memoRow.getByRole("checkbox", { name: `选择备忘录 ${title}`, exact: true }),
+    noteRow.getByRole("checkbox", { name: `选择笔记 ${title}`, exact: true }),
   ).toHaveCount(1);
-  await expect(memoRow.getByAltText("", { exact: true })).toBeVisible();
-  await expect(memoRow.getByText(title, { exact: true })).toBeVisible();
-  await expect(memoRow.getByText("第一段正文", { exact: true })).toHaveCount(0);
-  await expect(memoRow.getByText(/图像 \d+ · 提示词 \d+/)).toHaveCount(0);
+  await expect(noteRow.getByAltText("", { exact: true })).toBeVisible();
+  await expect(noteRow.getByText(title, { exact: true })).toBeVisible();
+  await expect(noteRow.getByText("第一段正文", { exact: true })).toHaveCount(0);
+  await expect(noteRow.getByText(/图像 \d+ · 提示词 \d+/)).toHaveCount(0);
   await expect(
-    memoRow.getByText(/\d{4}[/-]\d{1,2}[/-]\d{1,2}|\d{1,2}\/\d{1,2}\/\d{4}/),
+    noteRow.getByText(/\d{4}[/-]\d{1,2}[/-]\d{1,2}|\d{1,2}\/\d{1,2}\/\d{4}/),
   ).toHaveCount(0);
   await detailPane.getByRole("button", { name: "收藏", exact: true }).click();
-  await expect(memoRow.getByRole("img", { name: "已收藏", exact: true })).toBeVisible();
+  await expect(noteRow.getByRole("img", { name: "已收藏", exact: true })).toBeVisible();
 
-  const detailMeta = detailPane.getByRole("note", { name: "备忘录信息", exact: true });
+  const detailMeta = detailPane.getByRole("group", { name: "笔记信息", exact: true });
   await expect(detailMeta).toContainText("图像 2 · 提示词 1");
   await expect(detailMeta).toHaveText(/图像 2 · 提示词 1 · .*\d/);
-  e2eLog.info("[step] 列表项只留复选框/首图/标题/星标，统计与时间移到备忘录详情状态栏");
+  e2eLog.info("[step] 列表项只留复选框/首图/标题/星标，统计与时间移到笔记详情状态栏");
 
   const savedImages = fileNames.map((fileName) =>
     page.getByRole("img", { name: fileName, exact: true }),
@@ -135,7 +135,7 @@ test("新建备忘录并引用图像与提示词", async ({ page, app }) => {
 
   await expect
     .poll(async () => {
-      const ids = await invokeCommand<string[]>(page, "list_memo_ids", {
+      const ids = await invokeCommand<string[]>(page, "list_note_ids", {
         query: {
           offset: 0,
           limit: 10,
@@ -145,12 +145,12 @@ test("新建备忘录并引用图像与提示词", async ({ page, app }) => {
           desc: true,
         },
       });
-      const memo = await invokeCommand<MemoDetailForAssert>(page, "get_memo", { id: ids[0] });
-      return (memo.memo.content_md.match(/\[\[paim:image:[A-Za-z0-9_]+\?h=240\]\]/g) ?? []).length;
+      const note = await invokeCommand<NoteDetailForAssert>(page, "get_note", { id: ids[0] });
+      return (note.note.content_md.match(/\[\[paim:image:[A-Za-z0-9_]+\?h=240\]\]/g) ?? []).length;
     })
     .toBe(2);
 
-  const memoIds = await invokeCommand<string[]>(page, "list_memo_ids", {
+  const noteIds = await invokeCommand<string[]>(page, "list_note_ids", {
     query: {
       offset: 0,
       limit: 10,
@@ -160,16 +160,16 @@ test("新建备忘录并引用图像与提示词", async ({ page, app }) => {
       desc: true,
     },
   });
-  expect(memoIds.length, "库内应只有一条目标备忘录").toBe(1);
-  const detail = await invokeCommand<MemoDetailForAssert>(page, "get_memo", { id: memoIds[0] });
+  expect(noteIds.length, "库内应只有一条目标笔记").toBe(1);
+  const detail = await invokeCommand<NoteDetailForAssert>(page, "get_note", { id: noteIds[0] });
   for (const imageId of imageIds) {
-    expect(detail.memo.content_md).toContain(imageId);
+    expect(detail.note.content_md).toContain(imageId);
     expect(detail.images.map((item) => item.source_id)).toContain(imageId);
   }
   expect(
-    (detail.memo.content_md.match(/\[\[paim:image:[A-Za-z0-9_]+\?h=240\]\]/g) ?? []).length,
+    (detail.note.content_md.match(/\[\[paim:image:[A-Za-z0-9_]+\?h=240\]\]/g) ?? []).length,
   ).toBe(2);
-  expect(detail.memo.content_md).toContain(`[[paim:prompt:${promptId}]]`);
+  expect(detail.note.content_md).toContain(`[[paim:prompt:${promptId}]]`);
   expect(detail.prompts.map((item) => item.source_id)).toContain(promptId);
 
   await savedImages[0].click();

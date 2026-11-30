@@ -35,7 +35,7 @@ fn update_detail_writes_fields_and_allows_clearing_translate_note() {
     let (_dir, db) = setup();
     let conn = db.0.lock().unwrap();
     conn.execute(
-        "INSERT INTO prompts(id, title, content, content_translate, note)
+        "INSERT INTO prompts(id, title, content, content_translate, remark)
          VALUES ('p1', 't', 'c', 'tr', 'n')",
         [],
     )
@@ -57,7 +57,7 @@ fn update_detail_writes_fields_and_allows_clearing_translate_note() {
     assert_eq!(upd.content, "新内容");
     // 翻译/备注允许清空
     assert_eq!(upd.content_translate, "");
-    assert_eq!(upd.note, "");
+    assert_eq!(upd.remark, "");
 }
 
 #[test]
@@ -65,7 +65,7 @@ fn update_detail_only_writes_provided_fields() {
     let (_dir, db) = setup();
     let conn = db.0.lock().unwrap();
     conn.execute(
-        "INSERT INTO prompts(id, title, content, content_translate, note)
+        "INSERT INTO prompts(id, title, content, content_translate, remark)
          VALUES ('p1', 't', 'c', 'tr', 'n')",
         [],
     )
@@ -87,7 +87,7 @@ fn update_detail_only_writes_provided_fields() {
     assert_eq!(upd.title, "新标题");
     assert_eq!(upd.content, "c", "未传的 content 不应被改动");
     assert_eq!(upd.content_translate, "tr", "未传的翻译不应被改动");
-    assert_eq!(upd.note, "n", "未传的备注不应被改动");
+    assert_eq!(upd.remark, "n", "未传的备注不应被改动");
 }
 
 #[test]

@@ -34,7 +34,7 @@ test("双击图像详情大图：查看窗口元素齐全，关闭后详情弹�
   await invokeCommand(page, "update_image_detail", {
     id: imageId,
     fileName: null,
-    note: NOTE,
+    remark: NOTE,
     width: null,
     height: null,
   });

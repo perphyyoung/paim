@@ -86,7 +86,7 @@ const edit = ref(false);
 const title = ref("");
 const content = ref("");
 const contentTranslate = ref("");
-const note = ref("");
+const remark = ref("");
 // 标签与关联图像
 const tags = ref<{ id: number; name: string }[]>([]);
 const relatedImages = ref<RelatedImage[]>([]);
@@ -165,7 +165,7 @@ function syncFields() {
   title.value = current.value?.title ?? "";
   content.value = current.value?.content ?? "";
   contentTranslate.value = current.value?.content_translate ?? "";
-  note.value = current.value?.note ?? "";
+  remark.value = current.value?.remark ?? "";
 }
 /// 取消编辑：退出编辑态并**把草稿重置回库内值** —— 否则「取消」只是收起编辑器，草稿会残留到
 /// 下次进编辑态（未落盘的改动就弃不掉，如编辑态的「规范化」）
@@ -197,13 +197,13 @@ const fieldTexts = computed<Record<string, string>>(() =>
         title: title.value,
         content: content.value,
         content_translate: contentTranslate.value,
-        note: note.value,
+        remark: remark.value,
       }
     : {
         title: current.value?.title ?? "",
         content: current.value?.content ?? "",
         content_translate: current.value?.content_translate ?? "",
-        note: current.value?.note ?? "",
+        remark: current.value?.remark ?? "",
       },
 );
 
@@ -229,7 +229,7 @@ const {
         ? contentEditEl.value
         : f === "content_translate"
           ? translateEditEl.value
-          : f === "note"
+          : f === "remark"
             ? noteEditEl.value
             : null,
   getContainer: () => rootEl.value,
@@ -347,8 +347,8 @@ async function saveFields() {
   const nextContent = content.value.trim() === (p.content ?? "") ? null : content.value;
   const nextTranslate =
     contentTranslate.value === (p.content_translate ?? "") ? null : contentTranslate.value;
-  const nextNote = note.value === (p.note ?? "") ? null : note.value;
-  if (nextTitle === null && nextContent === null && nextTranslate === null && nextNote === null) {
+  const nextRemark = remark.value === (p.remark ?? "") ? null : remark.value;
+  if (nextTitle === null && nextContent === null && nextTranslate === null && nextRemark === null) {
     edit.value = false;
     showToast("没有改动", "info");
     return;
@@ -365,12 +365,12 @@ async function saveFields() {
       ask(
         "提示词内容已修改了非空白字符，保存后需要在设置页手动增量索引，是否确认保存？",
         { title: "确认保存", confirmText: "保存", warning: true },
-        () => persistFields(p.id, nextTitle, nextContent, nextTranslate, nextNote),
+        () => persistFields(p.id, nextTitle, nextContent, nextTranslate, nextRemark),
       );
       return;
     }
   }
-  await persistFields(p.id, nextTitle, nextContent, nextTranslate, nextNote);
+  await persistFields(p.id, nextTitle, nextContent, nextTranslate, nextRemark);
 }
 
 /// 实际落库（实质修改经确认后 / 排版调整直接调用）：成功后用后端返回值更新本地模型。
@@ -379,7 +379,7 @@ async function persistFields(
   nextTitle: string | null,
   nextContent: string | null,
   nextTranslate: string | null,
-  nextNote: string | null,
+  nextRemark: string | null,
 ) {
   try {
     // 成对埋点：保存不碰 embedding 服务，卡住只可能是宿主侧（取 db 锁 / 写库）。
@@ -390,14 +390,14 @@ async function persistFields(
       title: nextTitle !== null,
       content: nextContent !== null,
       translate: nextTranslate !== null,
-      note: nextNote !== null,
+      remark: nextRemark !== null,
     });
     const upd = await commands.updatePromptDetail(
       id,
       nextTitle,
       nextContent,
       nextTranslate,
-      nextNote,
+      nextRemark,
       null,
       null,
     );
@@ -407,7 +407,7 @@ async function persistFields(
       p.title = upd.title;
       p.content = upd.content;
       p.content_translate = upd.content_translate;
-      p.note = upd.note;
+      p.remark = upd.remark;
       // 实质修改后后端已把 vec 置空：同步索引标志，后续编辑不再弹失效确认
       p.has_vec = upd.has_vec;
     }
@@ -1150,13 +1150,13 @@ async function onPickerImported() {
               <textarea
                 v-if="edit"
                 ref="noteEditEl"
-                v-model="note"
+                v-model="remark"
                 rows="1"
                 class="textarea-autogrow max-h-[16lh] min-h-[calc(1lh_+_1rem)] w-full rounded-lg border px-3 py-2 text-[length:var(--fs-detail)] border-gray-600 bg-gray-800 text-gray-200"
                 placeholder="输入备注..."
               ></textarea>
               <div v-else class="whitespace-pre-wrap text-[length:var(--fs-detail)] text-gray-200">
-                <HighlightText :segments="fieldSegs.note" :active-index="activeMatch" />
+                <HighlightText :segments="fieldSegs.remark" :active-index="activeMatch" />
               </div>
             </div>
 

@@ -86,7 +86,7 @@ test("非 PNG 图像：右键压缩提示仅支持 PNG", async ({ page, app }) =
   await invokeCommand(page, "update_image_detail", {
     id: imageId,
     fileName: "not-png.jpg",
-    note: null,
+    remark: null,
     width: null,
     height: null,
   });

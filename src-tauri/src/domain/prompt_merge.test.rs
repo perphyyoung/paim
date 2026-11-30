@@ -1,6 +1,6 @@
-//! 提示词合并单测：并集复制（可撤销）、note 合并、标记口径、软删、异常拒绝。
+//! 提示词合并单测：并集复制（可撤销）、remark 合并、标记口径、软删、异常拒绝。
 
-use super::{merge, merge_notes, preview};
+use super::{merge, merge_remarks, preview};
 use crate::domain::prompt_service;
 use crate::infra::db;
 
@@ -10,10 +10,10 @@ fn setup() -> (std::path::PathBuf, db::BkDb) {
     (dir, db)
 }
 
-/// 种两条提示词 + 三条图像（i3 为共有）+ 标签（t1 共有）+ 不同 note / 标记。
+/// 种两条提示词 + 三条图像（i3 为共有）+ 标签（t1 共有）+ 不同 remark / 标记。
 fn seed(conn: &rusqlite::Connection) {
     conn.execute_batch(
-        "INSERT INTO prompts(id, title, content, note, is_favorite, is_safe)
+        "INSERT INTO prompts(id, title, content, remark, is_favorite, is_safe)
          VALUES ('pa', 'ta', '1girl, solo, red dress', 'A 的备注', 0, 1),
                 ('pb', 'tb', '1girl, solo, blue dress', 'B 的备注', 1, 0);
          INSERT INTO images(id, file_name, stored_name, relative_path, thumbnail_path)
@@ -113,10 +113,10 @@ fn merge_creates_union_prompt_and_trashes_sources() {
 
     let merged = merge(&conn, "pa", "pb", "1girl, solo, dress").unwrap();
 
-    // 新提示词：标题=新 id、译文空、note 去重拼接
+    // 新提示词：标题=新 id、译文空、remark 去重拼接
     assert_eq!(merged.title, merged.id, "无标题新建时标题取新 id");
     assert_eq!(merged.content_translate, "");
-    assert_eq!(merged.note, "A 的备注\n\nB 的备注");
+    assert_eq!(merged.remark, "A 的备注\n\nB 的备注");
     assert!(merged.is_favorite);
     assert!(!merged.is_safe);
 
@@ -183,8 +183,8 @@ fn merge_rejects_empty_content() {
 
 #[test]
 fn notes_join_dedup_and_trim() {
-    assert_eq!(merge_notes("  x  ", "y"), "x\n\ny");
-    assert_eq!(merge_notes("same", "same"), "same", "完全相同只留一份");
-    assert_eq!(merge_notes("", "  "), "");
-    assert_eq!(merge_notes("x", ""), "x");
+    assert_eq!(merge_remarks("  x  ", "y"), "x\n\ny");
+    assert_eq!(merge_remarks("same", "same"), "same", "完全相同只留一份");
+    assert_eq!(merge_remarks("", "  "), "");
+    assert_eq!(merge_remarks("x", ""), "x");
 }

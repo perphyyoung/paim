@@ -26,10 +26,11 @@ use crate::{log_error, log_info};
 /// v2（2026-10）：图像/提示词表带 `vec` 相似度向量列（列在库内，整库快照天然随行；v1 包没有该列，重开库时由 db::init 幂等补 NULL，恢复后需重新索引相似度）。
 /// v3（2026-10）：新增 `prompt_tag_trash` / `image_tag_trash` 标签回收站表（同样在库内，
 /// 整库快照天然随行；v1/v2 包导入后由 db::init 的 CREATE TABLE IF NOT EXISTS 补空表）。
-/// v4（2026-11）：新增 `memos` / `memo_image_relations` / `memo_prompt_relations` / `entity_redirects`
+/// v4（2026-11）：新增 `notes` / `note_image_relations` / `note_prompt_relations` / `entity_redirects`
 /// （同样在库内；v1-v3 包导入后由 db::init 补空表）。
-/// v5（2026-11）：`memos.edit_view` 保存每条备忘录的编辑视图；v1-v4 包导入后由 `db::init` 补列。
-const CURRENT_DATA_VERSION: i64 = 5;
+/// v5（2026-11）：`notes.edit_view` 保存每条笔记的编辑视图；v1-v4 包导入后由 `db::init` 补列。
+/// v6（2026-11）：持久化命名迁移——备注列改为 remark；旧笔记表 / 列 / ID 前缀统一迁移为 note。
+const CURRENT_DATA_VERSION: i64 = 6;
 
 /// paim 备份包内的固定布局。
 const DB_ENTRY: &str = "database/paim.db";

@@ -49,10 +49,10 @@ describe("collectPreferences", () => {
       homeCardHoverPreviewDelay: "1500",
       homeCardHoverPreviewEnabled: "0",
       "paim.blockSize": "50",
-      "paim.search.regex.memo": "1",
+      "paim.search.regex.note": "1",
       "prompt.sortBy": "createdAt",
       "image.columns": "6",
-      "memo.sortBy": "createdAt",
+      "note.sortBy": "createdAt",
       "paim.other": "x",
       unrelated: "y",
     });
@@ -63,10 +63,10 @@ describe("collectPreferences", () => {
       homeCardHoverPreviewDelay: "1500",
       homeCardHoverPreviewEnabled: "0",
       "paim.blockSize": "50",
-      "paim.search.regex.memo": "1",
+      "paim.search.regex.note": "1",
       "prompt.sortBy": "createdAt",
       "image.columns": "6",
-      "memo.sortBy": "createdAt",
+      "note.sortBy": "createdAt",
     });
   });
 

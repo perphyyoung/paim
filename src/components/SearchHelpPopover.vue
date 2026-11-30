@@ -9,7 +9,7 @@
 import { computed, onBeforeUnmount, ref } from "vue";
 import { ModalZ } from "@/utils/modalZ";
 
-const props = defineProps<{ scope: "prompt" | "image" | "memo" }>();
+const props = defineProps<{ scope: "prompt" | "image" | "note" }>();
 
 const PANEL_MARGIN = 8;
 
@@ -18,11 +18,11 @@ const btnRef = ref<HTMLButtonElement | null>(null);
 const panelRef = ref<HTMLElement | null>(null);
 const pos = ref({ top: "0px", left: "0px" });
 
-/// 搜索范围：三个域字段不同（提示词多「翻译」，图像按文件名，备忘录只有标题 / 正文）
+/// 搜索范围：三个域字段不同（提示词多「翻译」，图像按文件名，笔记只有标题 / 正文）
 const scopeLabel = computed(() => {
   if (props.scope === "prompt") return "提示词";
   if (props.scope === "image") return "图像";
-  return "备忘录";
+  return "笔记";
 });
 const scopeText = computed(() => {
   if (props.scope === "prompt") return "标题、内容、翻译、备注、标签名";

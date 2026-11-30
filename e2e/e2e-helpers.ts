@@ -428,35 +428,35 @@ export async function gotoImagesPage(page: Page): Promise<void> {
   await nav.click();
 }
 
-/// 点侧边栏导航切到备忘录主页。
-export async function gotoMemosPage(page: Page): Promise<void> {
-  const nav = page.getByRole("link", { name: "备忘录" });
+/// 点侧边栏导航切到笔记主页。
+export async function gotoNotesPage(page: Page): Promise<void> {
+  const nav = page.getByRole("link", { name: "笔记" });
   await expect(nav).toBeVisible();
   await nav.click();
 }
 
-/// 新建一条备忘录（标题 + 正文），保存后等 toast 消失。
+/// 新建一条笔记（标题 + 正文），保存后等 toast 消失。
 /// 副作用：写库；保存后页面停留在该条的阅读态。
-export async function createMemoViaUI(page: Page, title: string, content: string): Promise<void> {
-  await page.getByRole("button", { name: "新建备忘录", exact: true }).click();
-  const titleInput = page.getByLabel("备忘录标题", { exact: true });
+export async function createNoteViaUI(page: Page, title: string, content: string): Promise<void> {
+  await page.getByRole("button", { name: "新建笔记", exact: true }).click();
+  const titleInput = page.getByLabel("笔记标题", { exact: true });
   await expect(titleInput).toBeVisible();
   await titleInput.fill(title);
-  await page.getByLabel("备忘录内容", { exact: true }).fill(content);
+  await page.getByLabel("笔记内容", { exact: true }).fill(content);
   await expect(
     page.getByRole("status", { name: "自动保存状态" }).getByText("已保存", { exact: true }),
   ).toBeVisible();
 }
 
-/// 点备忘录列表项打开详情，返回后调用方用「备忘录详情」region 定位。
-export async function openMemoRow(page: Page, title: string): Promise<void> {
+/// 点笔记列表项打开详情，返回后调用方用「笔记详情」region 定位。
+export async function openNoteRow(page: Page, title: string): Promise<void> {
   const row = page.getByText(title, { exact: true }).first();
   await expect(row).toBeVisible({ timeout: 5_000 });
   await row.click();
   await expect(
     page
-      .getByRole("region", { name: "备忘录详情", exact: true })
-      .getByLabel("备忘录标题", { exact: true }),
+      .getByRole("region", { name: "笔记详情", exact: true })
+      .getByLabel("笔记标题", { exact: true }),
   ).toBeVisible();
 }
 
@@ -776,7 +776,7 @@ async function findPageByWindowLabel(
 }
 
 /// 双击详情弹窗里的图像进入全屏查看，返回**查看器窗口**的 Page（不是主窗口）。
-/// 图像统一按 img 角色取：详情内除内容图外只有索引状态图标，而它是 `role="note"`（VecStatusIcon），
+/// 图像统一按 img 角色取：详情内除内容图外只有索引状态图标，而它是 `role="status"`（VecStatusIcon），
 /// 不会与内容图撞角色；两个 v-if 分支互斥，故内容图只会是一个元素。
 /// `imageIndex` 指定双击第几张（详情图像列表内序号，prompt 详情的关联图像格与图像详情大图都用它；
 /// 断言「以所点那张开场、索引不错位」时必须传，否则只会点到第一张）。

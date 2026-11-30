@@ -7,7 +7,7 @@ defineProps<{ score: number }>();
 
 <template>
   <span
-    role="note"
+    role="status"
     :aria-label="`相似度 ${score.toFixed(3)}`"
     class="absolute left-1 top-1 z-[2] rounded bg-black/70 px-1.5 py-0.5 text-[11px] tabular-nums text-emerald-300"
   >

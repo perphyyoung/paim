@@ -1,21 +1,21 @@
 import { describe, expect, it } from "vitest";
 import {
   buildImageSnippet,
-  buildMemoRefBlock,
+  buildNoteRefBlock,
   buildPromptSnippet,
-  extractMemoRefs,
+  extractNoteRefs,
   getImageGroupHeight,
   getImageOccurrences,
   IMAGE_HEIGHT,
   insertAtCursor,
-  memoDisplayTitle,
+  noteDisplayTitle,
   setImageGroupHeight,
-  type MemoPickerItem,
-} from "./memoMarkdown";
+  type NotePickerItem,
+} from "./noteMarkdown";
 
-describe("extractMemoRefs", () => {
+describe("extractNoteRefs", () => {
   it("按首次出现顺序去重，区分图像与提示词", () => {
-    const refs = extractMemoRefs(
+    const refs = extractNoteRefs(
       "[[paim:image:img_1]] [[paim:prompt:pmt_1]] [[paim:image:img_1]] [[paim:image:img_2]]",
     );
     expect(refs.imageIds).toEqual(["img_1", "img_2"]);
@@ -23,14 +23,14 @@ describe("extractMemoRefs", () => {
   });
 
   it("忽略非占位符链接", () => {
-    expect(extractMemoRefs("[x](https://example.com)")).toEqual({
+    expect(extractNoteRefs("[x](https://example.com)")).toEqual({
       imageIds: [],
       promptIds: [],
     });
   });
 
   it("旧 Markdown 形式不再识别", () => {
-    expect(extractMemoRefs("![a](paim-img:img_1) [p](paim-prompt:pmt_1)")).toEqual({
+    expect(extractNoteRefs("![a](paim-img:img_1) [p](paim-prompt:pmt_1)")).toEqual({
       imageIds: [],
       promptIds: [],
     });
@@ -44,24 +44,24 @@ describe("builder", () => {
   });
 });
 
-describe("buildMemoRefBlock", () => {
-  const image = (id: string): MemoPickerItem => ({ kind: "image", id });
-  const prompt = (id: string): MemoPickerItem => ({ kind: "prompt", id });
+describe("buildNoteRefBlock", () => {
+  const image = (id: string): NotePickerItem => ({ kind: "image", id });
+  const prompt = (id: string): NotePickerItem => ({ kind: "prompt", id });
 
   it("连续图像放同一段并用空格分隔", () => {
-    expect(buildMemoRefBlock([image("img_1"), image("img_2"), image("img_3")])).toBe(
+    expect(buildNoteRefBlock([image("img_1"), image("img_2"), image("img_3")])).toBe(
       "\n\n[[paim:image:img_1]] [[paim:image:img_2]] [[paim:image:img_3]]\n\n",
     );
   });
 
   it("提示词独立成段，图像段不夹提示词", () => {
-    expect(buildMemoRefBlock([image("img_1"), prompt("pmt_1"), image("img_2")])).toBe(
+    expect(buildNoteRefBlock([image("img_1"), prompt("pmt_1"), image("img_2")])).toBe(
       "\n\n[[paim:image:img_1]]\n\n[[paim:prompt:pmt_1]]\n\n[[paim:image:img_2]]\n\n",
     );
   });
 
   it("空数组返回空块", () => {
-    expect(buildMemoRefBlock([])).toBe("");
+    expect(buildNoteRefBlock([])).toBe("");
   });
 });
 
@@ -70,7 +70,7 @@ describe("image height", () => {
 
   it("解析高度参数但提取引用 id 时忽略", () => {
     const parameterized = "[[paim:image:img_1?h=240]] [[paim:prompt:pmt_1]]";
-    expect(extractMemoRefs(parameterized)).toEqual({
+    expect(extractNoteRefs(parameterized)).toEqual({
       imageIds: ["img_1"],
       promptIds: ["pmt_1"],
     });
@@ -120,21 +120,21 @@ describe("insertAtCursor", () => {
   });
 });
 
-describe("memoDisplayTitle", () => {
+describe("noteDisplayTitle", () => {
   it("标题优先", () => {
-    expect(memoDisplayTitle({ title: "标题", plain_text: "正文" })).toBe("标题");
+    expect(noteDisplayTitle({ title: "标题", plain_text: "正文" })).toBe("标题");
   });
 
   it("无标题时回退正文首行并截断", () => {
     const text = "第一行内容" + "x".repeat(80);
-    expect(memoDisplayTitle({ title: "", plain_text: text })).toHaveLength(61);
+    expect(noteDisplayTitle({ title: "", plain_text: text })).toHaveLength(61);
   });
 
   it("提示词卡片无 plain_text 时用 content", () => {
-    expect(memoDisplayTitle({ title: "", content: "提示词内容" })).toBe("提示词内容");
+    expect(noteDisplayTitle({ title: "", content: "提示词内容" })).toBe("提示词内容");
   });
 
   it("全空返回无标题", () => {
-    expect(memoDisplayTitle({ title: "", plain_text: "" })).toBe("无标题");
+    expect(noteDisplayTitle({ title: "", plain_text: "" })).toBe("无标题");
   });
 });

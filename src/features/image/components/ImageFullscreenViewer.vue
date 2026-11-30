@@ -21,7 +21,7 @@ import { formatSize } from "@/utils/formatSize";
 interface FullscreenMeta {
   name?: string;
   tags?: string[];
-  note?: string;
+  remark?: string;
   width?: number;
   height?: number;
   fileSize?: number;
@@ -112,7 +112,7 @@ const currentTags = computed(() => {
   return current.value ? (metas.value[current.value.id]?.tags ?? []) : [];
 });
 const currentMeta = computed(() => (current.value ? metas.value[current.value.id] : undefined));
-const currentNote = computed(() => currentMeta.value?.note ?? "");
+const currentRemark = computed(() => currentMeta.value?.remark ?? "");
 /// 与详情页同格式：宽 × 高；缺失显示「—」
 const sizeText = computed(() => {
   const w = currentMeta.value?.width ?? 0;
@@ -235,11 +235,11 @@ function onWheel(e: WheelEvent) {
       <span class="truncate text-xs text-white/50">{{ sizeText }}</span>
       <span class="truncate text-xs text-white/50">{{ sizeBytesText }}</span>
       <span
-        v-if="currentNote"
+        v-if="currentRemark"
         class="line-clamp-2 whitespace-pre-wrap text-xs text-white/70"
-        :title="currentNote"
+        :title="currentRemark"
       >
-        {{ currentNote }}
+        {{ currentRemark }}
       </span>
     </div>
 

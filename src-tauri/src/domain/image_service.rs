@@ -31,7 +31,7 @@ pub struct Image {
     pub is_safe: bool,
     pub created_at: String,
     pub updated_at: String,
-    pub note: String,
+    pub remark: String,
     /// 相似度向量是否已建立（`vec IS NOT NULL`）：详情页展示索引状态
     pub has_vec: bool,
 }
@@ -68,7 +68,7 @@ pub struct ImageCard {
     pub file_size: i64,
     pub is_favorite: bool,
     pub is_safe: bool,
-    pub note: String,
+    pub remark: String,
     pub created_at: String,
     pub updated_at: String,
     pub deleted_at: Option<String>,
@@ -93,7 +93,7 @@ pub struct LinkedPrompt {
     pub title: String,
     pub content: String,
     pub content_translate: String,
-    pub note: String,
+    pub remark: String,
     pub is_favorite: bool,
     pub is_safe: bool,
     pub tags: Vec<String>,
@@ -340,7 +340,7 @@ fn filter_sql_with_mode(
             list_query::SearchMode::Substring => {
                 // ESCAPE '\' 配合 escape_like：否则用户输入单个 % 会匹配全部、_ 匹配任意单字符
                 clauses.push_str(
-                    " AND (file_name LIKE ? ESCAPE '\\' OR note LIKE ? ESCAPE '\\' OR EXISTS (SELECT 1 FROM image_tag_relations r2 JOIN image_tags t2 ON t2.id = r2.tag_id WHERE r2.image_id = images.id AND t2.name LIKE ? ESCAPE '\\'))",
+                    " AND (file_name LIKE ? ESCAPE '\\' OR remark LIKE ? ESCAPE '\\' OR EXISTS (SELECT 1 FROM image_tag_relations r2 JOIN image_tags t2 ON t2.id = r2.tag_id WHERE r2.image_id = images.id AND t2.name LIKE ? ESCAPE '\\'))",
                 );
                 let like = format!("%{}%", crate::infra::text_utils::escape_like(search));
                 params.push(like.clone());
@@ -350,7 +350,7 @@ fn filter_sql_with_mode(
             list_query::SearchMode::Regex => {
                 // 语法同提示词侧（Rust regex，无 lookaround）：整词写 `\bsole\b`
                 clauses.push_str(
-                    " AND (file_name REGEXP ? OR note REGEXP ? OR EXISTS (SELECT 1 FROM image_tag_relations r2 JOIN image_tags t2 ON t2.id = r2.tag_id WHERE r2.image_id = images.id AND t2.name REGEXP ?))",
+                    " AND (file_name REGEXP ? OR remark REGEXP ? OR EXISTS (SELECT 1 FROM image_tag_relations r2 JOIN image_tags t2 ON t2.id = r2.tag_id WHERE r2.image_id = images.id AND t2.name REGEXP ?))",
                 );
                 for _ in 0..3 {
                     params.push(search.to_string());
@@ -402,7 +402,7 @@ pub fn count(conn: &Connection, search: Option<&str>, tag: Option<&str>) -> rusq
 }
 
 /// 卡片投影列：与 `ImageCard` 字段一一对应，顺序即 `row_to_card` 的取列顺序。
-const CARD_COLS: &str = "id, file_name, thumbnail_path, width, height, file_size, is_favorite, is_safe, note, created_at, updated_at, deleted_at, vec IS NOT NULL";
+const CARD_COLS: &str = "id, file_name, thumbnail_path, width, height, file_size, is_favorite, is_safe, remark, created_at, updated_at, deleted_at, vec IS NOT NULL";
 
 fn row_to_card(r: &rusqlite::Row) -> rusqlite::Result<ImageCard> {
     Ok(ImageCard {
@@ -414,7 +414,7 @@ fn row_to_card(r: &rusqlite::Row) -> rusqlite::Result<ImageCard> {
         file_size: r.get(5)?,
         is_favorite: r.get(6)?,
         is_safe: r.get(7)?,
-        note: r.get(8)?,
+        remark: r.get(8)?,
         created_at: r.get(9)?,
         updated_at: r.get(10)?,
         deleted_at: r.get(11)?,
@@ -452,7 +452,7 @@ fn sort_column(sort: &str) -> &'static str {
     }
 }
 
-/// 分页查询的 WHERE 片段与绑定值：search（file_name / note / 标签名）+ 所选标签（AND）+ 反选。
+/// 分页查询的 WHERE 片段与绑定值：search（file_name / remark / 标签名）+ 所选标签（AND）+ 反选。
 /// 特殊标签落成 SQL 条件，普通标签落成 EXISTS 子查询；反选时整体取 NOT。
 fn page_filter(q: &ListQuery) -> (String, Vec<Value>) {
     let mut sql = String::new();
@@ -756,7 +756,7 @@ pub fn update_detail(
     conn: &Connection,
     id: &str,
     file_name: Option<&str>,
-    note: Option<&str>,
+    remark: Option<&str>,
     is_favorite: Option<bool>,
     is_safe: Option<bool>,
 ) -> std::result::Result<Option<Image>, AppError> {
@@ -766,8 +766,8 @@ pub fn update_detail(
         sets.push("file_name = ?".into());
         params.push(Box::new(v.trim().to_string()));
     }
-    if let Some(v) = note {
-        sets.push("note = ?".into());
+    if let Some(v) = remark {
+        sets.push("remark = ?".into());
         params.push(Box::new(v.to_string()));
     }
     if let Some(v) = is_favorite {
@@ -842,7 +842,7 @@ pub(crate) fn purge_with(conn: &Connection, data_dir: &Path, id: &str) -> rusqli
 
 pub fn get_by_id(conn: &Connection, id: &str) -> rusqlite::Result<Option<Image>> {
     let mut stmt = conn.prepare(
-        "SELECT id, file_name, stored_name, relative_path, thumbnail_path, md5, width, height, file_size, gen_params, is_deleted, deleted_at, is_favorite, is_safe, created_at, updated_at, note, vec IS NOT NULL
+        "SELECT id, file_name, stored_name, relative_path, thumbnail_path, md5, width, height, file_size, gen_params, is_deleted, deleted_at, is_favorite, is_safe, created_at, updated_at, remark, vec IS NOT NULL
          FROM images WHERE id = ?1",
     )?;
     let mut rows = stmt.query_map(rusqlite::params![id], row_to_image)?;
@@ -851,7 +851,7 @@ pub fn get_by_id(conn: &Connection, id: &str) -> rusqlite::Result<Option<Image>>
 
 fn find_by_md5(conn: &Connection, md5: &str) -> rusqlite::Result<Option<Image>> {
     let mut stmt = conn.prepare(
-        "SELECT id, file_name, stored_name, relative_path, thumbnail_path, md5, width, height, file_size, gen_params, is_deleted, deleted_at, is_favorite, is_safe, created_at, updated_at, note, vec IS NOT NULL
+        "SELECT id, file_name, stored_name, relative_path, thumbnail_path, md5, width, height, file_size, gen_params, is_deleted, deleted_at, is_favorite, is_safe, created_at, updated_at, remark, vec IS NOT NULL
          FROM images WHERE md5 = ?1",
     )?;
     let mut rows = stmt.query_map(rusqlite::params![md5], row_to_image)?;
@@ -872,7 +872,7 @@ pub enum ImageReplaceOutcome {
 /// 替换图像（对齐 pm）：
 /// 1. 新图走标准入库管线（复用 import：格式校验、MD5 去重、缩略图）
 /// 2. 新图与旧图为同一张（MD5 命中复用旧 id）→ SameImage
-/// 3. 否则事务内软删旧图、迁移提示词/标签关联、迁移 note/is_favorite/is_safe、
+/// 3. 否则事务内软删旧图、迁移提示词/标签关联、迁移 remark/is_favorite/is_safe、
 ///    更新新图与关联提示词的 updated_at；旧图进回收站可恢复，物理文件保留。
 pub fn replace_image(
     conn: &Connection,
@@ -1168,7 +1168,7 @@ pub(crate) fn replace_commit(
         "UPDATE images SET is_deleted = 1, deleted_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id = ?1",
         rusqlite::params![old_id],
     )?;
-    // 记录旧图 → 新图重定向：备忘录里的旧占位符按此解析到当前图；
+    // 记录旧图 → 新图重定向：笔记里的旧占位符按此解析到当前图；
     // 旧图被彻底删除后 redirect 仍保留，解析不中断。
     tx.execute(
         "INSERT OR REPLACE INTO entity_redirects(from_kind, from_id, to_kind, to_id)
@@ -1190,7 +1190,7 @@ pub(crate) fn replace_commit(
     // 迁移元数据（备注/收藏/安全状态），保留用户手工设置
     tx.execute(
         "UPDATE images
-         SET note = (SELECT note FROM images WHERE id = ?1),
+         SET remark = (SELECT remark FROM images WHERE id = ?1),
              is_favorite = (SELECT is_favorite FROM images WHERE id = ?1),
              is_safe = (SELECT is_safe FROM images WHERE id = ?1)
          WHERE id = ?2",
@@ -1364,7 +1364,7 @@ fn row_to_image(row: &rusqlite::Row) -> rusqlite::Result<Image> {
         is_safe: row.get::<_, i64>(13)? != 0,
         created_at: row.get(14)?,
         updated_at: row.get(15)?,
-        note: row.get(16)?,
+        remark: row.get(16)?,
         has_vec: row.get(17)?,
     })
 }
@@ -1479,7 +1479,7 @@ pub fn relate_image_to_prompt(
 /// 标签走一次批量查询后按 prompt_id 分组回填，避免每条提示词各查一次的 N+1。
 pub fn list_related_prompts(conn: &Connection, image_id: &str) -> Result<Vec<LinkedPrompt>> {
     let mut stmt = conn.prepare(
-        "SELECT pr.id, pr.title, pr.content, pr.content_translate, pr.note, pr.is_favorite, pr.is_safe
+        "SELECT pr.id, pr.title, pr.content, pr.content_translate, pr.remark, pr.is_favorite, pr.is_safe
          FROM prompt_image_relations pir
          JOIN prompts pr ON pr.id = pir.prompt_id
          WHERE pir.image_id = ?1 AND pr.is_deleted = 0
@@ -1491,7 +1491,7 @@ pub fn list_related_prompts(conn: &Connection, image_id: &str) -> Result<Vec<Lin
             title: r.get(1)?,
             content: r.get(2)?,
             content_translate: r.get(3)?,
-            note: r.get(4)?,
+            remark: r.get(4)?,
             is_favorite: r.get(5)?,
             is_safe: r.get(6)?,
             tags: Vec::new(),

@@ -61,8 +61,8 @@ const tabs = [
     icon: "M3 5a2 2 0 012-2h14a2 2 0 012 2v14a2 2 0 01-2 2H5a2 2 0 01-2-2V5zm8.5 3.5 a1.5 1.5 0 11-3 0 1.5 1.5 0 013 0zm-6 9l4-5 3 3 3-4 4 6" as const,
   },
   {
-    path: "/memos",
-    label: "备忘录",
+    path: "/notes",
+    label: "笔记",
     icon: "M5 4h10l4 4v12H5zM15 4v4h4M8 12h8M8 16h5" as const,
   },
 ];

@@ -23,10 +23,10 @@ const PREF_EXACT_KEYS = [
   "homeCardHoverPreviewDelay",
   "homeCardHoverPreviewEnabled",
   "paim.blockSize",
-  "paim.search.regex.memo",
+  "paim.search.regex.note",
 ];
 /** 按域前缀批量纳入的偏好键（三个主页与标签筛选的视图状态） */
-const PREF_KEY_PREFIXES = ["prompt.", "image.", "memo."];
+const PREF_KEY_PREFIXES = ["prompt.", "image.", "note."];
 
 const FILE_APP = "paim";
 const FILE_KIND = "preferences";

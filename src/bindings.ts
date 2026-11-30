@@ -16,14 +16,14 @@ export const commands = {
 	deletePrompt: (id: string) => __TAURI_INVOKE<null>("delete_prompt", { id }),
 	/**  合并两条提示词前的预览（差异由前端做词级对齐，这里给两侧原文与并集口径）。 */
 	previewMergePrompts: (aId: string, bId: string) => __TAURI_INVOKE<MergePromptsPreview>("preview_merge_prompts", { aId, bId }),
-	/**  合并两条提示词：新建一条（标题用新 id、译文空、note 合并），图像/标签取并集，原两条软删。 */
+	/**  合并两条提示词：新建一条（标题用新 id、译文空、remark 合并），图像/标签取并集，原两条软删。 */
 	mergePrompts: (aId: string, bId: string, content: string) => __TAURI_INVOKE<Prompt>("merge_prompts", { aId, bId, content }),
 	/**
 	 *  更新提示词详情字段（标题/内容/翻译/备注/收藏/安全）。
 	 *  保存路径**不依赖 embedding 服务**（llama.cpp 开不开都一样），会卡的只有取连接锁与写库，
 	 *  故成对埋点 + 慢告警（见 `commands::timed`）：卡住时「完成」永不落盘，即第一现场。
 	 */
-	updatePromptDetail: (id: string, title: string | null, content: string | null, contentTranslate: string | null, note: string | null, isFavorite: boolean | null, isSafe: boolean | null) => __TAURI_INVOKE<Prompt>("update_prompt_detail", { id, title, content, contentTranslate, note, isFavorite, isSafe }),
+	updatePromptDetail: (id: string, title: string | null, content: string | null, contentTranslate: string | null, remark: string | null, isFavorite: boolean | null, isSafe: boolean | null) => __TAURI_INVOKE<Prompt>("update_prompt_detail", { id, title, content, contentTranslate, remark, isFavorite, isSafe }),
 	/**
 	 *  提示词内容的向量规范化形态（纯本地计算，不依赖 embedding 服务）。
 	 *  前端保存编辑前用它比对新旧内容：规范化后相同 = 仅排版调整（空白 / 标点旁空白），
@@ -82,20 +82,20 @@ export const commands = {
 	removeImageFromPrompt: (promptId: string, imageId: string) => __TAURI_INVOKE<null>("remove_image_from_prompt", { promptId, imageId }),
 	/**  图像详情解绑提示词：从图像移除一条提示词关联（与提示词侧 remove_image_from_prompt 对称）。 */
 	removePromptFromImage: (imageId: string, promptId: string) => __TAURI_INVOKE<null>("remove_prompt_from_image", { imageId, promptId }),
-	listMemosPage: (query: MemoListQuery) => __TAURI_INVOKE<PaginatedMemos>("list_memos_page", { query }),
+	listNotesPage: (query: NoteListQuery) => __TAURI_INVOKE<PaginatedNotes>("list_notes_page", { query }),
 	/**  同条件只取 id（全选 / 反选 / 批量操作用）。 */
-	listMemoIds: (query: MemoListQuery) => __TAURI_INVOKE<string[]>("list_memo_ids", { query }),
-	listTrashedMemos: () => __TAURI_INVOKE<MemoCard[]>("list_trashed_memos"),
-	getMemo: (id: string) => __TAURI_INVOKE<MemoDetail>("get_memo", { id }),
-	createMemo: (title: string, contentMd: string) => __TAURI_INVOKE<MemoDetail>("create_memo", { title, contentMd }),
-	updateMemo: (id: string, title: string, contentMd: string) => __TAURI_INVOKE<MemoDetail>("update_memo", { id, title, contentMd }),
-	setMemoEditView: (id: string, editView: MemoEditView) => __TAURI_INVOKE<null>("set_memo_edit_view", { id, editView }),
-	deleteMemo: (id: string) => __TAURI_INVOKE<null>("delete_memo", { id }),
-	restoreMemo: (id: string) => __TAURI_INVOKE<null>("restore_memo", { id }),
-	purgeMemo: (id: string) => __TAURI_INVOKE<null>("purge_memo", { id }),
-	restoreAllMemos: () => __TAURI_INVOKE<number>("restore_all_memos"),
-	emptyMemoTrash: () => __TAURI_INVOKE<number>("empty_memo_trash"),
-	batchToggleMemoFavorite: (ids: string[]) => __TAURI_INVOKE<number>("batch_toggle_memo_favorite", { ids }),
+	listNoteIds: (query: NoteListQuery) => __TAURI_INVOKE<string[]>("list_note_ids", { query }),
+	listTrashedNotes: () => __TAURI_INVOKE<NoteCard[]>("list_trashed_notes"),
+	getNote: (id: string) => __TAURI_INVOKE<NoteDetail>("get_note", { id }),
+	createNote: (title: string, contentMd: string) => __TAURI_INVOKE<NoteDetail>("create_note", { title, contentMd }),
+	updateNote: (id: string, title: string, contentMd: string) => __TAURI_INVOKE<NoteDetail>("update_note", { id, title, contentMd }),
+	setNoteEditView: (id: string, editView: NoteEditView) => __TAURI_INVOKE<null>("set_note_edit_view", { id, editView }),
+	deleteNote: (id: string) => __TAURI_INVOKE<null>("delete_note", { id }),
+	restoreNote: (id: string) => __TAURI_INVOKE<null>("restore_note", { id }),
+	purgeNote: (id: string) => __TAURI_INVOKE<null>("purge_note", { id }),
+	restoreAllNotes: () => __TAURI_INVOKE<number>("restore_all_notes"),
+	emptyNoteTrash: () => __TAURI_INVOKE<number>("empty_note_trash"),
+	batchToggleNoteFavorite: (ids: string[]) => __TAURI_INVOKE<number>("batch_toggle_note_favorite", { ids }),
 	/**
 	 *  选择图像文件（支持多选），返回所选路径；与 import_images 构成上传弹窗的动作对：
 	 *  select_images 选择文件 → import_images 导入入库。
@@ -139,7 +139,7 @@ export const commands = {
 	/**  压缩并替换：仅 PNG → 有损 WebP（保留 workflow），之后走标准替换流程。 */
 	compressAndReplaceImage: (oldId: string) => __TAURI_INVOKE<ImageReplaceOutcome>("compress_and_replace_image", { oldId }),
 	/**  更新图像详情字段（文件名、备注、收藏、安全评级）。埋点口径与提示词详情对称。 */
-	updateImageDetail: (id: string, fileName: string | null, note: string | null, isFavorite: boolean | null, isSafe: boolean | null) => __TAURI_INVOKE<Image>("update_image_detail", { id, fileName, note, isFavorite, isSafe }),
+	updateImageDetail: (id: string, fileName: string | null, remark: string | null, isFavorite: boolean | null, isSafe: boolean | null) => __TAURI_INVOKE<Image>("update_image_detail", { id, fileName, remark, isFavorite, isSafe }),
 	/**  为指定图像新建提示词并关联（复用 create_prompt + relate），供图像详情「新建提示词」。 */
 	createPromptForImage: (content: string, imageId: string) => __TAURI_INVOKE<null>("create_prompt_for_image", { content, imageId }),
 	/**
@@ -532,7 +532,7 @@ export type Image = {
 	is_safe: boolean,
 	created_at: string,
 	updated_at: string,
-	note: string,
+	remark: string,
 	/**  相似度向量是否已建立（`vec IS NOT NULL`）：详情页展示索引状态 */
 	has_vec: boolean,
 };
@@ -552,7 +552,7 @@ export type ImageCard = {
 	file_size: number,
 	is_favorite: boolean,
 	is_safe: boolean,
-	note: string,
+	remark: string,
 	created_at: string,
 	updated_at: string,
 	deleted_at: string | null,
@@ -622,7 +622,7 @@ export type LinkedPrompt = {
 	title: string,
 	content: string,
 	content_translate: string,
-	note: string,
+	remark: string,
 	is_favorite: boolean,
 	is_safe: boolean,
 	tags: string[],
@@ -649,77 +649,9 @@ export type ListQuery = {
 /**  日志级别变更事件（payload 为新级别小写字符串），前端监听后刷新本地缓存。 */
 export type LogLevelChanged = string;
 
-export type Memo = {
-	id: string,
-	title: string,
-	content_md: string,
-	plain_text: string,
-	created_at: string,
-	updated_at: string,
-	is_deleted: boolean,
-	deleted_at: string | null,
-	is_favorite: boolean,
-	edit_view: MemoEditView,
-};
-
-export type MemoCard = {
-	id: string,
-	title: string,
-	plain_text: string,
-	image_count: number,
-	prompt_count: number,
-	first_image_id: string | null,
-	first_image_thumbnail_path: string | null,
-	created_at: string,
-	updated_at: string,
-	deleted_at: string | null,
-	is_favorite: boolean,
-};
-
-export type MemoDetail = {
-	memo: Memo,
-	images: MemoImageRef[],
-	prompts: MemoPromptRef[],
-};
-
-/**  备忘录编辑视图；按备忘录持久化，未知库值读取时回退到 `split`。 */
-export type MemoEditView = "split" | "edit" | "preview";
-
-/**
- *  备忘录里的一个图像引用。
- *  `source_id` 是 Markdown 里的 id（可能是被替换的旧 id）；`id` 是解析后的活图 id。
- */
-export type MemoImageRef = {
-	source_id: string,
-	id: string,
-	file_name: string,
-	relative_path: string,
-	thumbnail_path: string | null,
-	is_deleted: boolean,
-};
-
-/**  备忘录列表查询：比两主页的 `ListQuery` 少标签 / 随机排序。 */
-export type MemoListQuery = {
-	offset: number,
-	limit: number,
-	search: string,
-	search_mode?: SearchMode,
-	sort: string,
-	desc: boolean,
-};
-
-/**  备忘录里的一个提示词引用（字段口径同上）。 */
-export type MemoPromptRef = {
-	source_id: string,
-	id: string,
-	title: string,
-	content: string,
-	is_deleted: boolean,
-};
-
 export type MergePromptSide = {
 	content: string,
-	note: string,
+	remark: string,
 	/**
 	 *  该提示词首图的图像 id（与卡片缩略图同口径：取第一张**有缩略图**的关联未删除图像）。
 	 *  供合并弹窗 hover 缩略图时按 id 取原图；无可用图像为 None。
@@ -738,8 +670,8 @@ export type MergePromptsPreview = {
 	image_b: number,
 	/**  两侧共有的关联图像数 */
 	image_shared: number,
-	/**  合并后的 note（两侧去重空行拼接），直接展示给用户确认 */
-	merged_note: string,
+	/**  合并后的 remark（两侧去重空行拼接），直接展示给用户确认 */
+	merged_remark: string,
 	is_favorite: boolean,
 	is_safe: boolean,
 	/**  任一侧已建立向量：合并会新建无向量的提示词并软删源项，需警告。 */
@@ -751,6 +683,74 @@ export type MergePromptsPreview = {
  *  两条检索线共用同一个查询向量 —— 该 embedding 模型是联合空间，跨模态可直接比余弦。
  */
 export type MixedSource = "Image" | "Prompt";
+
+export type Note = {
+	id: string,
+	title: string,
+	content_md: string,
+	plain_text: string,
+	created_at: string,
+	updated_at: string,
+	is_deleted: boolean,
+	deleted_at: string | null,
+	is_favorite: boolean,
+	edit_view: NoteEditView,
+};
+
+export type NoteCard = {
+	id: string,
+	title: string,
+	plain_text: string,
+	image_count: number,
+	prompt_count: number,
+	first_image_id: string | null,
+	first_image_thumbnail_path: string | null,
+	created_at: string,
+	updated_at: string,
+	deleted_at: string | null,
+	is_favorite: boolean,
+};
+
+export type NoteDetail = {
+	note: Note,
+	images: NoteImageRef[],
+	prompts: NotePromptRef[],
+};
+
+/**  笔记编辑视图；按笔记持久化，未知库值读取时回退到 `split`。 */
+export type NoteEditView = "split" | "edit" | "preview";
+
+/**
+ *  笔记里的一个图像引用。
+ *  `source_id` 是 Markdown 里的 id（可能是被替换的旧 id）；`id` 是解析后的活图 id。
+ */
+export type NoteImageRef = {
+	source_id: string,
+	id: string,
+	file_name: string,
+	relative_path: string,
+	thumbnail_path: string | null,
+	is_deleted: boolean,
+};
+
+/**  笔记列表查询：比两主页的 `ListQuery` 少标签 / 随机排序。 */
+export type NoteListQuery = {
+	offset: number,
+	limit: number,
+	search: string,
+	search_mode?: SearchMode,
+	sort: string,
+	desc: boolean,
+};
+
+/**  笔记里的一个提示词引用（字段口径同上）。 */
+export type NotePromptRef = {
+	source_id: string,
+	id: string,
+	title: string,
+	content: string,
+	is_deleted: boolean,
+};
 
 /**  导出删除结果 */
 export type OrphanExportResult = {
@@ -785,8 +785,8 @@ export type PaginatedImages = {
 	excluded: number,
 };
 
-export type PaginatedMemos = {
-	items: MemoCard[],
+export type PaginatedNotes = {
+	items: NoteCard[],
 	total: number,
 	/**  搜索正则在进入 SQL 前被判非法：本次返回空结果，前端据此提示「非法正则」而非「无匹配」 */
 	invalid_regex: boolean,
@@ -832,7 +832,7 @@ export type Prompt = {
 	deleted_at: string | null,
 	is_favorite: boolean,
 	is_safe: boolean,
-	note: string,
+	remark: string,
 	/**  相似度向量是否已建立（`vec IS NOT NULL`）：详情页展示索引状态，保存时据此决定是否弹失效确认 */
 	has_vec: boolean,
 };
@@ -840,7 +840,7 @@ export type Prompt = {
 /**
  *  主页/回收站列表的卡片投影：与 `Prompt` 相比去掉恒定的 `is_deleted`
  *  （未删除列表恒 false、回收站恒 true，前端零使用），与图像侧 `ImageCard` 对称。
- *  `content` / `content_translate` / `note` 为卡片与详情编辑所需，保留在投影内。
+ *  `content` / `content_translate` / `remark` 为卡片与详情编辑所需，保留在投影内。
  */
 export type PromptCard = {
 	id: string,
@@ -852,7 +852,7 @@ export type PromptCard = {
 	deleted_at: string | null,
 	is_favorite: boolean,
 	is_safe: boolean,
-	note: string,
+	remark: string,
 	/**  相似度向量是否已建立（`vec IS NOT NULL`）：卡片/详情数据自带索引状态，无额外查询 */
 	has_vec: boolean,
 };

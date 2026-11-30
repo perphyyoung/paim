@@ -27,6 +27,65 @@ fn data_path_does_not_duplicate_images_segment() {
 }
 
 #[test]
+fn legacy_memo_schema_migrates_to_note_schema() {
+    let dir = temp_dir("legacy-note-schema");
+    let path = dir.join("paim.db");
+
+    {
+        let conn = open_connection(path.clone()).expect("init db");
+        conn.execute_batch(
+            "ALTER TABLE notes RENAME TO memos;
+             ALTER TABLE note_image_relations RENAME TO memo_image_relations;
+             ALTER TABLE note_prompt_relations RENAME TO memo_prompt_relations;
+             ALTER TABLE memo_image_relations RENAME COLUMN note_id TO memo_id;
+             ALTER TABLE memo_prompt_relations RENAME COLUMN note_id TO memo_id;
+             ALTER TABLE prompts RENAME COLUMN remark TO note;
+             ALTER TABLE images RENAME COLUMN remark TO note;
+             INSERT INTO prompts(id, title, content) VALUES ('prompt_1', 'p', 'c');
+             INSERT INTO images(id, file_name, stored_name, relative_path)
+               VALUES ('img_1', 'a.png', 'a.png', 'images/a.png');
+             INSERT INTO memos(id, title, content_md, edit_view)
+               VALUES ('memo_legacy', 'legacy', '[[paim:image:img_1]]', 'preview');
+             INSERT INTO memo_image_relations(memo_id, image_id)
+               VALUES ('memo_legacy', 'img_1');",
+        )
+        .expect("downgrade schema to legacy names");
+    }
+
+    let conn = open_connection(path).expect("migrate legacy schema");
+    assert!(table_exists(&conn, "notes").unwrap());
+    assert!(!table_exists(&conn, "memos").unwrap());
+    assert!(column_exists(&conn, "prompts", "remark").unwrap());
+    assert!(!column_exists(&conn, "prompts", "note").unwrap());
+    assert!(column_exists(&conn, "images", "remark").unwrap());
+    assert!(!column_exists(&conn, "images", "note").unwrap());
+    assert!(column_exists(&conn, "note_image_relations", "note_id").unwrap());
+    assert!(!column_exists(&conn, "note_image_relations", "memo_id").unwrap());
+
+    let (id, edit_view): (String, String) = conn
+        .query_row("SELECT id, edit_view FROM notes", [], |row| {
+            Ok((row.get(0)?, row.get(1)?))
+        })
+        .unwrap();
+    assert_eq!(id, "note_legacy");
+    assert_eq!(edit_view, "preview");
+
+    let relation_note_id: String = conn
+        .query_row("SELECT note_id FROM note_image_relations", [], |row| {
+            row.get(0)
+        })
+        .unwrap();
+    assert_eq!(relation_note_id, "note_legacy");
+    let violations = conn
+        .prepare("PRAGMA foreign_key_check")
+        .unwrap()
+        .query_map([], |_| Ok(()))
+        .unwrap()
+        .count();
+    assert_eq!(violations, 0);
+}
+
+#[test]
 fn base_exists_is_never_pending() {
     let root = temp_dir("exists");
     let base = root.join("paim-data");

@@ -493,15 +493,15 @@ pub async fn update_image_detail(
     db: State<'_, BkDb>,
     id: String,
     file_name: Option<String>,
-    note: Option<String>,
+    remark: Option<String>,
     is_favorite: Option<bool>,
     is_safe: Option<bool>,
 ) -> Result<Image, AppError> {
     let _timed = crate::commands::timed("update_image_detail");
     crate::log_debug!(
-        "update_image_detail 字段 id={id} file_name={} note={} favorite={} safe={}",
+        "update_image_detail 字段 id={id} file_name={} remark={} favorite={} safe={}",
         file_name.is_some(),
-        note.is_some(),
+        remark.is_some(),
         is_favorite.is_some(),
         is_safe.is_some()
     );
@@ -510,7 +510,7 @@ pub async fn update_image_detail(
             conn,
             &id,
             file_name.as_deref(),
-            note.as_deref(),
+            remark.as_deref(),
             is_favorite,
             is_safe,
         )

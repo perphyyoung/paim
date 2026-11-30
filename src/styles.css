@@ -19,7 +19,7 @@
   /* 详情页正文字号：全局基准乘 1.15（比卡片大一个字号），不再有独立缩放 */
   --fs-detail: calc(var(--fs-12) * 1.15);
 }
-/* 全站共用的「打开详情」图标：全屏查看器和备忘录引用卡片共用同一份 SVG。 */
+/* 全站共用的「打开详情」图标：全屏查看器和笔记引用卡片共用同一份 SVG。 */
 .icon-open-detail {
   display: inline-flex;
   align-items: center;

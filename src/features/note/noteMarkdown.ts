@@ -1,5 +1,5 @@
 /**
- * 备忘录 Markdown 的纯逻辑工具：引用占位符、插入、标题回退。
+ * 笔记 Markdown 的纯逻辑工具：引用占位符、插入、标题回退。
  *
  * 占位符由 paim 自己解析，不借用 Markdown 图片/链接语法：
  * - `[[paim:image:<id>]]`
@@ -12,13 +12,13 @@ export const IMAGE_HEIGHT = { min: 120, max: 720, step: 20, default: 420 } as co
 const REF_PATTERN = /\[\[paim:(image|prompt):([A-Za-z0-9_]+)(?:\?h=(\d+))?\]\]/g;
 const IMAGE_REF_PATTERN = /\[\[paim:image:([A-Za-z0-9_]+)(?:\?h=(\d+))?\]\]/g;
 
-export interface MemoRefs {
+export interface NoteRefs {
   imageIds: string[];
   promptIds: string[];
 }
 
 /** 引用选择器返回项：id 用于写正文，渲染字段用于保存前预览。 */
-export interface MemoPickerItem {
+export interface NotePickerItem {
   kind: "image" | "prompt";
   id: string;
   file_name?: string;
@@ -28,7 +28,7 @@ export interface MemoPickerItem {
 }
 
 /** 按首次出现顺序提取去重后的引用 id。 */
-export function extractMemoRefs(content: string): MemoRefs {
+export function extractNoteRefs(content: string): NoteRefs {
   const imageIds: string[] = [];
   const promptIds: string[] = [];
   const seenImages = new Set<string>();
@@ -50,7 +50,7 @@ export function extractMemoRefs(content: string): MemoRefs {
   return { imageIds, promptIds };
 }
 
-export interface MemoImageOccurrence {
+export interface NoteImageOccurrence {
   id: string;
   height: number | null;
   start: number;
@@ -71,7 +71,7 @@ function formatImageSnippet(id: string, height: number | null): string {
 }
 
 /** 同一段落里仅用空格 / 制表符分隔的连续图像算同一行。 */
-export function getImageOccurrences(content: string): MemoImageOccurrence[] {
+export function getImageOccurrences(content: string): NoteImageOccurrence[] {
   const matches = Array.from(content.matchAll(IMAGE_REF_PATTERN));
   let run = -1;
   let previousEnd = -1;
@@ -127,7 +127,7 @@ export function buildPromptSnippet(id: string): string {
 }
 
 /** 连续图像放同一段并用空格分隔，以便渲染为并排；提示词各占一段。 */
-export function buildMemoRefBlock(items: MemoPickerItem[]): string {
+export function buildNoteRefBlock(items: NotePickerItem[]): string {
   if (items.length === 0) return "";
   const blocks: string[] = [];
   let images: string[] = [];
@@ -163,14 +163,14 @@ export function insertAtCursor(
 }
 
 /** 列表标题回退：标题 → 正文首行 → 无标题（提示词卡片用 content 作正文）。 */
-export function memoDisplayTitle(memo: {
+export function noteDisplayTitle(note: {
   title: string;
   plain_text?: string;
   content?: string;
 }): string {
-  const title = memo.title.trim();
+  const title = note.title.trim();
   if (title) return title;
-  const source = memo.plain_text ?? memo.content ?? "";
+  const source = note.plain_text ?? note.content ?? "";
   const firstLine = source.split("\n").find((line) => line.trim());
   if (!firstLine) return "无标题";
   const text = firstLine.trim();

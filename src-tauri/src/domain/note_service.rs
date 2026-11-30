@@ -1,4 +1,4 @@
-//! 备忘录领域服务。
+//! 笔记领域服务。
 //!
 //! 正文是 Markdown 源（`content_md`），引用由其中的自定义占位符派生：
 //! - 图像：`[[paim:image:<id>]]`，可选 `?h=<px>` 指定同行图像高度
@@ -20,19 +20,19 @@ use std::sync::OnceLock;
 /// redirect 链最大跳数：防脏数据成环。
 const REDIRECT_MAX_DEPTH: usize = 16;
 
-const MEMO_COLS: &str = "id, title, content_md, plain_text, created_at, updated_at, is_deleted, deleted_at, is_favorite, edit_view";
+const NOTE_COLS: &str = "id, title, content_md, plain_text, created_at, updated_at, is_deleted, deleted_at, is_favorite, edit_view";
 
-/// 备忘录编辑视图；按备忘录持久化，未知库值读取时回退到 `split`。
+/// 笔记编辑视图；按笔记持久化，未知库值读取时回退到 `split`。
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "lowercase")]
-pub enum MemoEditView {
+pub enum NoteEditView {
     #[default]
     Split,
     Edit,
     Preview,
 }
 
-impl MemoEditView {
+impl NoteEditView {
     fn as_str(self) -> &'static str {
         match self {
             Self::Split => "split",
@@ -51,7 +51,7 @@ impl MemoEditView {
 }
 
 #[derive(Debug, Serialize, Clone, specta::Type)]
-pub struct Memo {
+pub struct Note {
     pub id: String,
     pub title: String,
     pub content_md: String,
@@ -61,11 +61,11 @@ pub struct Memo {
     pub is_deleted: bool,
     pub deleted_at: Option<String>,
     pub is_favorite: bool,
-    pub edit_view: MemoEditView,
+    pub edit_view: NoteEditView,
 }
 
 #[derive(Debug, Serialize, Clone, specta::Type)]
-pub struct MemoCard {
+pub struct NoteCard {
     pub id: String,
     pub title: String,
     pub plain_text: String,
@@ -80,17 +80,17 @@ pub struct MemoCard {
 }
 
 #[derive(Debug, Serialize, Clone, specta::Type)]
-pub struct PaginatedMemos {
-    pub items: Vec<MemoCard>,
+pub struct PaginatedNotes {
+    pub items: Vec<NoteCard>,
     pub total: i64,
     /// 搜索正则在进入 SQL 前被判非法：本次返回空结果，前端据此提示「非法正则」而非「无匹配」
     pub invalid_regex: bool,
 }
 
-/// 备忘录里的一个图像引用。
+/// 笔记里的一个图像引用。
 /// `source_id` 是 Markdown 里的 id（可能是被替换的旧 id）；`id` 是解析后的活图 id。
 #[derive(Debug, Serialize, Clone, specta::Type)]
-pub struct MemoImageRef {
+pub struct NoteImageRef {
     pub source_id: String,
     pub id: String,
     pub file_name: String,
@@ -99,9 +99,9 @@ pub struct MemoImageRef {
     pub is_deleted: bool,
 }
 
-/// 备忘录里的一个提示词引用（字段口径同上）。
+/// 笔记里的一个提示词引用（字段口径同上）。
 #[derive(Debug, Serialize, Clone, specta::Type)]
-pub struct MemoPromptRef {
+pub struct NotePromptRef {
     pub source_id: String,
     pub id: String,
     pub title: String,
@@ -110,15 +110,15 @@ pub struct MemoPromptRef {
 }
 
 #[derive(Debug, Serialize, Clone, specta::Type)]
-pub struct MemoDetail {
-    pub memo: Memo,
-    pub images: Vec<MemoImageRef>,
-    pub prompts: Vec<MemoPromptRef>,
+pub struct NoteDetail {
+    pub note: Note,
+    pub images: Vec<NoteImageRef>,
+    pub prompts: Vec<NotePromptRef>,
 }
 
-/// 备忘录列表查询：比两主页的 `ListQuery` 少标签 / 随机排序。
+/// 笔记列表查询：比两主页的 `ListQuery` 少标签 / 随机排序。
 #[derive(Debug, Clone, Serialize, Deserialize, specta::Type)]
-pub struct MemoListQuery {
+pub struct NoteListQuery {
     pub offset: i64,
     pub limit: i64,
     pub search: String,
@@ -128,8 +128,8 @@ pub struct MemoListQuery {
     pub desc: bool,
 }
 
-fn row_to_memo(row: &rusqlite::Row) -> Result<Memo> {
-    Ok(Memo {
+fn row_to_note(row: &rusqlite::Row) -> Result<Note> {
+    Ok(Note {
         id: row.get(0)?,
         title: row.get(1)?,
         content_md: row.get(2)?,
@@ -139,7 +139,7 @@ fn row_to_memo(row: &rusqlite::Row) -> Result<Memo> {
         is_deleted: row.get(6)?,
         deleted_at: row.get(7)?,
         is_favorite: row.get(8)?,
-        edit_view: MemoEditView::parse(&row.get::<_, String>(9)?),
+        edit_view: NoteEditView::parse(&row.get::<_, String>(9)?),
     })
 }
 
@@ -151,13 +151,13 @@ fn sort_column(sort: &str) -> &'static str {
     }
 }
 
-fn regex_invalid(q: &MemoListQuery) -> bool {
+fn regex_invalid(q: &NoteListQuery) -> bool {
     q.search_mode == SearchMode::Regex
         && !q.search.trim().is_empty()
         && crate::infra::regexp::validate(q.search.trim()).is_err()
 }
 
-fn page_filter(q: &MemoListQuery) -> (String, Vec<Value>) {
+fn page_filter(q: &NoteListQuery) -> (String, Vec<Value>) {
     let mut sql = String::new();
     let mut params: Vec<Value> = Vec::new();
     let search = q.search.trim();
@@ -181,9 +181,9 @@ fn page_filter(q: &MemoListQuery) -> (String, Vec<Value>) {
 }
 
 /// 主页分页列表：搜索 / 排序下推 SQL，引用计数与首图走派生关系表。
-pub fn list_page(conn: &Connection, q: &MemoListQuery) -> Result<PaginatedMemos> {
+pub fn list_page(conn: &Connection, q: &NoteListQuery) -> Result<PaginatedNotes> {
     if regex_invalid(q) {
-        return Ok(PaginatedMemos {
+        return Ok(PaginatedNotes {
             items: Vec::new(),
             total: 0,
             invalid_regex: true,
@@ -191,13 +191,13 @@ pub fn list_page(conn: &Connection, q: &MemoListQuery) -> Result<PaginatedMemos>
     }
     let (filter, mut params) = page_filter(q);
     let total: i64 = conn.query_row(
-        &format!("SELECT COUNT(*) FROM memos WHERE is_deleted = 0{filter}"),
+        &format!("SELECT COUNT(*) FROM notes WHERE is_deleted = 0{filter}"),
         rusqlite::params_from_iter(params.iter()),
         |r| r.get(0),
     )?;
 
     let sql = format!(
-        "SELECT {MEMO_COLS} FROM memos WHERE is_deleted = 0{filter}
+        "SELECT {NOTE_COLS} FROM notes WHERE is_deleted = 0{filter}
          ORDER BY {} {}, id {} LIMIT ? OFFSET ?",
         sort_column(&q.sort),
         list_query::order_dir(q.desc),
@@ -206,23 +206,23 @@ pub fn list_page(conn: &Connection, q: &MemoListQuery) -> Result<PaginatedMemos>
     params.push(Value::Integer(list_query::clamp_limit(q.limit)));
     params.push(Value::Integer(list_query::clamp_offset(q.offset)));
     let mut stmt = conn.prepare(&sql)?;
-    let rows = stmt.query_map(rusqlite::params_from_iter(params.iter()), row_to_memo)?;
-    let memos = rows.collect::<Result<Vec<_>>>()?;
-    Ok(PaginatedMemos {
-        items: build_cards(conn, &memos)?,
+    let rows = stmt.query_map(rusqlite::params_from_iter(params.iter()), row_to_note)?;
+    let notes = rows.collect::<Result<Vec<_>>>()?;
+    Ok(PaginatedNotes {
+        items: build_cards(conn, &notes)?,
         total,
         invalid_regex: false,
     })
 }
 
 /// 同条件只取 id（全选 / 反选 / 批量操作用），条数封顶 `MAX_IDS`。
-pub fn list_ids(conn: &Connection, q: &MemoListQuery) -> Result<Vec<String>> {
+pub fn list_ids(conn: &Connection, q: &NoteListQuery) -> Result<Vec<String>> {
     if regex_invalid(q) {
         return Ok(Vec::new());
     }
     let (filter, params) = page_filter(q);
     let sql = format!(
-        "SELECT id FROM memos WHERE is_deleted = 0{filter}
+        "SELECT id FROM notes WHERE is_deleted = 0{filter}
          ORDER BY {} {}, id {} LIMIT {}",
         sort_column(&q.sort),
         list_query::order_dir(q.desc),
@@ -235,28 +235,28 @@ pub fn list_ids(conn: &Connection, q: &MemoListQuery) -> Result<Vec<String>> {
 }
 
 /// 回收站列表（删除时间倒序）。
-pub fn list_trashed(conn: &Connection) -> Result<Vec<MemoCard>> {
+pub fn list_trashed(conn: &Connection) -> Result<Vec<NoteCard>> {
     let mut stmt = conn.prepare(&format!(
-        "SELECT {MEMO_COLS} FROM memos WHERE is_deleted = 1 ORDER BY deleted_at DESC, id DESC"
+        "SELECT {NOTE_COLS} FROM notes WHERE is_deleted = 1 ORDER BY deleted_at DESC, id DESC"
     ))?;
-    let rows = stmt.query_map([], row_to_memo)?;
-    let memos = rows.collect::<Result<Vec<_>>>()?;
-    build_cards(conn, &memos)
+    let rows = stmt.query_map([], row_to_note)?;
+    let notes = rows.collect::<Result<Vec<_>>>()?;
+    build_cards(conn, &notes)
 }
 
-/// 读取备忘录详情：按占位符顺序返回解析后的实体引用。
-pub fn get(conn: &Connection, id: &str) -> Result<Option<MemoDetail>> {
-    let memo = conn
+/// 读取笔记详情：按占位符顺序返回解析后的实体引用。
+pub fn get(conn: &Connection, id: &str) -> Result<Option<NoteDetail>> {
+    let note = conn
         .query_row(
-            &format!("SELECT {MEMO_COLS} FROM memos WHERE id = ?1"),
+            &format!("SELECT {NOTE_COLS} FROM notes WHERE id = ?1"),
             [id],
-            row_to_memo,
+            row_to_note,
         )
         .optional()?;
-    let Some(memo) = memo else {
+    let Some(note) = note else {
         return Ok(None);
     };
-    let (image_ids, prompt_ids) = extract_refs(&memo.content_md);
+    let (image_ids, prompt_ids) = extract_refs(&note.content_md);
     let mut images = Vec::with_capacity(image_ids.len());
     for source_id in image_ids {
         if let Some(item) = resolve_image(conn, &source_id)? {
@@ -269,20 +269,20 @@ pub fn get(conn: &Connection, id: &str) -> Result<Option<MemoDetail>> {
             prompts.push(item);
         }
     }
-    Ok(Some(MemoDetail {
-        memo,
+    Ok(Some(NoteDetail {
+        note,
         images,
         prompts,
     }))
 }
 
-/// 新建备忘录；正文里的占位符同步写入派生关系表。
-pub fn create(conn: &Connection, title: &str, content_md: &str) -> Result<MemoDetail> {
-    let id = db::gen_id(db::MEMO_ID_PREFIX);
+/// 新建笔记；正文里的占位符同步写入派生关系表。
+pub fn create(conn: &Connection, title: &str, content_md: &str) -> Result<NoteDetail> {
+    let id = db::gen_id(db::NOTE_ID_PREFIX);
     let plain_text = markdown_plain_text(content_md);
     let tx = conn.unchecked_transaction()?;
     tx.execute(
-        "INSERT INTO memos(id, title, content_md, plain_text) VALUES (?1, ?2, ?3, ?4)",
+        "INSERT INTO notes(id, title, content_md, plain_text) VALUES (?1, ?2, ?3, ?4)",
         rusqlite::params![id, title.trim(), content_md, plain_text],
     )?;
     sync_relations(&tx, &id, content_md)?;
@@ -290,12 +290,12 @@ pub fn create(conn: &Connection, title: &str, content_md: &str) -> Result<MemoDe
     get(conn, &id)?.ok_or(rusqlite::Error::QueryReturnedNoRows)
 }
 
-/// 更新备忘录：正文、派生纯文本、关系表在同一事务内整体替换。
-pub fn update(conn: &Connection, id: &str, title: &str, content_md: &str) -> Result<MemoDetail> {
+/// 更新笔记：正文、派生纯文本、关系表在同一事务内整体替换。
+pub fn update(conn: &Connection, id: &str, title: &str, content_md: &str) -> Result<NoteDetail> {
     let plain_text = markdown_plain_text(content_md);
     let tx = conn.unchecked_transaction()?;
     let changed = tx.execute(
-        "UPDATE memos
+        "UPDATE notes
          SET title = ?1, content_md = ?2, plain_text = ?3,
              updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now')
          WHERE id = ?4 AND is_deleted = 0",
@@ -309,10 +309,10 @@ pub fn update(conn: &Connection, id: &str, title: &str, content_md: &str) -> Res
     get(conn, id)?.ok_or(rusqlite::Error::QueryReturnedNoRows)
 }
 
-/// 更新单条备忘录的编辑视图；视图状态不参与正文脏检查，也不改 `updated_at`。
-pub fn set_edit_view(conn: &Connection, id: &str, view: MemoEditView) -> Result<()> {
+/// 更新单条笔记的编辑视图；视图状态不参与正文脏检查，也不改 `updated_at`。
+pub fn set_edit_view(conn: &Connection, id: &str, view: NoteEditView) -> Result<()> {
     let changed = conn.execute(
-        "UPDATE memos SET edit_view = ?1 WHERE id = ?2 AND is_deleted = 0",
+        "UPDATE notes SET edit_view = ?1 WHERE id = ?2 AND is_deleted = 0",
         rusqlite::params![view.as_str(), id],
     )?;
     if changed == 0 {
@@ -324,7 +324,7 @@ pub fn set_edit_view(conn: &Connection, id: &str, view: MemoEditView) -> Result<
 /// 删除到回收站（软删）。
 pub fn soft_delete(conn: &Connection, id: &str) -> Result<()> {
     conn.execute(
-        "UPDATE memos
+        "UPDATE notes
          SET is_deleted = 1,
              deleted_at = strftime('%Y-%m-%dT%H:%M:%fZ','now'),
              updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now')
@@ -336,7 +336,7 @@ pub fn soft_delete(conn: &Connection, id: &str) -> Result<()> {
 
 pub fn restore(conn: &Connection, id: &str) -> Result<()> {
     conn.execute(
-        "UPDATE memos
+        "UPDATE notes
          SET is_deleted = 0, deleted_at = NULL,
              updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now')
          WHERE id = ?1",
@@ -347,13 +347,13 @@ pub fn restore(conn: &Connection, id: &str) -> Result<()> {
 
 /// 彻底删除：关系表随外键级联清理。
 pub fn purge(conn: &Connection, id: &str) -> Result<()> {
-    conn.execute("DELETE FROM memos WHERE id = ?1", [id])?;
+    conn.execute("DELETE FROM notes WHERE id = ?1", [id])?;
     Ok(())
 }
 
 pub fn restore_all(conn: &Connection) -> Result<usize> {
     conn.execute(
-        "UPDATE memos
+        "UPDATE notes
          SET is_deleted = 0, deleted_at = NULL,
              updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now')
          WHERE is_deleted = 1",
@@ -362,7 +362,7 @@ pub fn restore_all(conn: &Connection) -> Result<usize> {
 }
 
 pub fn empty_trash(conn: &Connection) -> Result<usize> {
-    conn.execute("DELETE FROM memos WHERE is_deleted = 1", [])
+    conn.execute("DELETE FROM notes WHERE is_deleted = 1", [])
 }
 
 /// 批量切换收藏（与两主页的 batch_toggle_* 同口径：逐条取反）。
@@ -372,17 +372,17 @@ pub fn batch_toggle_favorite(conn: &Connection, ids: &[String]) -> Result<usize>
     }
     let placeholders = vec!["?"; ids.len()].join(",");
     conn.execute(
-        &format!("UPDATE memos SET is_favorite = 1 - is_favorite WHERE id IN ({placeholders})"),
+        &format!("UPDATE notes SET is_favorite = 1 - is_favorite WHERE id IN ({placeholders})"),
         rusqlite::params_from_iter(ids.iter()),
     )
 }
 
 /// 列表卡片装配：引用计数与首图由关系表 + redirect 解析得到。
-fn build_cards(conn: &Connection, memos: &[Memo]) -> Result<Vec<MemoCard>> {
-    let mut out = Vec::with_capacity(memos.len());
-    for memo in memos {
-        let image_ids = relation_ids(conn, "memo_image_relations", "image_id", &memo.id)?;
-        let prompt_ids = relation_ids(conn, "memo_prompt_relations", "prompt_id", &memo.id)?;
+fn build_cards(conn: &Connection, notes: &[Note]) -> Result<Vec<NoteCard>> {
+    let mut out = Vec::with_capacity(notes.len());
+    for note in notes {
+        let image_ids = relation_ids(conn, "note_image_relations", "image_id", &note.id)?;
+        let prompt_ids = relation_ids(conn, "note_prompt_relations", "prompt_id", &note.id)?;
         let mut image_count = 0i64;
         let mut first_image_id = None;
         let mut first_image_thumbnail_path = None;
@@ -407,18 +407,18 @@ fn build_cards(conn: &Connection, memos: &[Memo]) -> Result<Vec<MemoCard>> {
                 }
             }
         }
-        out.push(MemoCard {
-            id: memo.id.clone(),
-            title: memo.title.clone(),
-            plain_text: memo.plain_text.clone(),
+        out.push(NoteCard {
+            id: note.id.clone(),
+            title: note.title.clone(),
+            plain_text: note.plain_text.clone(),
             image_count,
             prompt_count,
             first_image_id,
             first_image_thumbnail_path,
-            created_at: memo.created_at.clone(),
-            updated_at: memo.updated_at.clone(),
-            deleted_at: memo.deleted_at.clone(),
-            is_favorite: memo.is_favorite,
+            created_at: note.created_at.clone(),
+            updated_at: note.updated_at.clone(),
+            deleted_at: note.deleted_at.clone(),
+            is_favorite: note.is_favorite,
         });
     }
     Ok(out)
@@ -428,11 +428,11 @@ fn relation_ids(
     conn: &Connection,
     table: &str,
     column: &str,
-    memo_id: &str,
+    note_id: &str,
 ) -> Result<Vec<String>> {
-    let sql = format!("SELECT {column} FROM {table} WHERE memo_id = ?1 ORDER BY sort_order ASC");
+    let sql = format!("SELECT {column} FROM {table} WHERE note_id = ?1 ORDER BY sort_order ASC");
     let mut stmt = conn.prepare(&sql)?;
-    let rows = stmt.query_map([memo_id], |r| r.get(0))?;
+    let rows = stmt.query_map([note_id], |r| r.get(0))?;
     rows.collect()
 }
 
@@ -512,23 +512,23 @@ pub fn markdown_plain_text(content_md: &str) -> String {
 }
 
 /// 把内容里的占位符同步到派生关系表（同一事务内仍可调用）。
-fn sync_relations(conn: &Connection, memo_id: &str, content_md: &str) -> Result<()> {
+fn sync_relations(conn: &Connection, note_id: &str, content_md: &str) -> Result<()> {
     let (images, prompts) = extract_refs(content_md);
     conn.execute(
-        "DELETE FROM memo_image_relations WHERE memo_id = ?1",
-        [memo_id],
+        "DELETE FROM note_image_relations WHERE note_id = ?1",
+        [note_id],
     )?;
     conn.execute(
-        "DELETE FROM memo_prompt_relations WHERE memo_id = ?1",
-        [memo_id],
+        "DELETE FROM note_prompt_relations WHERE note_id = ?1",
+        [note_id],
     )?;
     let mut order = 0i64;
     for image_id in images {
         // 只登记库里仍存在的行：彻底删除后旧 id 没有外键父行，内容侧仍可按 redirect 解析
         if entity_exists(conn, "images", &image_id)? {
             conn.execute(
-                "INSERT INTO memo_image_relations(memo_id, image_id, sort_order) VALUES (?1, ?2, ?3)",
-                rusqlite::params![memo_id, image_id, order],
+                "INSERT INTO note_image_relations(note_id, image_id, sort_order) VALUES (?1, ?2, ?3)",
+                rusqlite::params![note_id, image_id, order],
             )?;
             order += 1;
         }
@@ -537,8 +537,8 @@ fn sync_relations(conn: &Connection, memo_id: &str, content_md: &str) -> Result<
     for prompt_id in prompts {
         if entity_exists(conn, "prompts", &prompt_id)? {
             conn.execute(
-                "INSERT INTO memo_prompt_relations(memo_id, prompt_id, sort_order) VALUES (?1, ?2, ?3)",
-                rusqlite::params![memo_id, prompt_id, order],
+                "INSERT INTO note_prompt_relations(note_id, prompt_id, sort_order) VALUES (?1, ?2, ?3)",
+                rusqlite::params![note_id, prompt_id, order],
             )?;
             order += 1;
         }
@@ -557,7 +557,7 @@ fn entity_exists(conn: &Connection, table: &str, id: &str) -> Result<bool> {
 }
 
 /// 解析图像引用：活 id 优先；否则沿 redirect 找到最新活图；都不可用返回已删记录（供置灰）。
-fn resolve_image(conn: &Connection, source_id: &str) -> Result<Option<MemoImageRef>> {
+fn resolve_image(conn: &Connection, source_id: &str) -> Result<Option<NoteImageRef>> {
     let mut current = source_id.to_string();
     let mut seen = HashSet::new();
     let mut last: Option<(String, String, String, Option<String>)> = None;
@@ -583,7 +583,7 @@ fn resolve_image(conn: &Connection, source_id: &str) -> Result<Option<MemoImageR
             .optional()?;
         if let Some((id, file_name, relative_path, thumbnail_path, is_deleted)) = row {
             if !is_deleted {
-                return Ok(Some(MemoImageRef {
+                return Ok(Some(NoteImageRef {
                     source_id: source_id.to_string(),
                     id,
                     file_name,
@@ -607,7 +607,7 @@ fn resolve_image(conn: &Connection, source_id: &str) -> Result<Option<MemoImageR
         }
     }
     Ok(last.map(
-        |(id, file_name, relative_path, thumbnail_path)| MemoImageRef {
+        |(id, file_name, relative_path, thumbnail_path)| NoteImageRef {
             source_id: source_id.to_string(),
             id,
             file_name,
@@ -619,7 +619,7 @@ fn resolve_image(conn: &Connection, source_id: &str) -> Result<Option<MemoImageR
 }
 
 /// 解析提示词引用（同图像侧规则）。
-fn resolve_prompt(conn: &Connection, source_id: &str) -> Result<Option<MemoPromptRef>> {
+fn resolve_prompt(conn: &Connection, source_id: &str) -> Result<Option<NotePromptRef>> {
     let mut current = source_id.to_string();
     let mut seen = HashSet::new();
     let mut last: Option<(String, String, String)> = None;
@@ -643,7 +643,7 @@ fn resolve_prompt(conn: &Connection, source_id: &str) -> Result<Option<MemoPromp
             .optional()?;
         if let Some((id, title, content, is_deleted)) = row {
             if !is_deleted {
-                return Ok(Some(MemoPromptRef {
+                return Ok(Some(NotePromptRef {
                     source_id: source_id.to_string(),
                     id,
                     title,
@@ -665,7 +665,7 @@ fn resolve_prompt(conn: &Connection, source_id: &str) -> Result<Option<MemoPromp
             _ => break,
         }
     }
-    Ok(last.map(|(id, title, content)| MemoPromptRef {
+    Ok(last.map(|(id, title, content)| NotePromptRef {
         source_id: source_id.to_string(),
         id,
         title,
@@ -675,5 +675,5 @@ fn resolve_prompt(conn: &Connection, source_id: &str) -> Result<Option<MemoPromp
 }
 
 #[cfg(test)]
-#[path = "memo_service.test.rs"]
+#[path = "note_service.test.rs"]
 mod tests;

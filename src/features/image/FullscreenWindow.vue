@@ -66,7 +66,7 @@ async function resolveMeta(id: string) {
     name: card?.file_name,
     tags: tags.map((t) => t.name),
     // ImageCard 已带这些字段（详情页同源），信息条直接复用，无需额外请求
-    note: card?.note ?? "",
+    remark: card?.remark ?? "",
     width: card?.width ?? 0,
     height: card?.height ?? 0,
     fileSize: card?.file_size ?? 0,

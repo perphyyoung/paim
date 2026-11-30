@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * 备忘录主页：左侧备忘录列表，右侧备忘录详情（标题、操作、Markdown 编辑 / 预览、状态栏）。
+ * 笔记主页：左侧笔记列表，右侧笔记详情（标题、操作、Markdown 编辑 / 预览、状态栏）。
  *
  * 引用以自定义占位符存在正文里（`[[paim:image:<id>]]` / `[[paim:prompt:<id>]]`），
  * 保存时由后端重建派生关系表；本页只负责展示、编辑、插入占位符与打开对侧详情。
@@ -8,10 +8,10 @@
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from "vue";
 import {
   commands,
-  type MemoCard,
-  type MemoDetail,
-  type MemoEditView,
-  type MemoListQuery,
+  type NoteCard,
+  type NoteDetail,
+  type NoteEditView,
+  type NoteListQuery,
 } from "@/bindings";
 import BatchActionBar from "@/components/BatchActionBar.vue";
 import ConfirmDialog from "@/components/ConfirmDialog.vue";
@@ -24,23 +24,23 @@ import { useBatchSelection } from "@/composables/useBatchSelection";
 import { provideNestedDetails } from "@/composables/useNestedDetails";
 import { usePageStaleReload } from "@/composables/usePageStaleReload";
 import { useToast } from "@/components/useToast";
-import MemoMarkdownView from "@/features/memo/components/MemoMarkdownView.vue";
-import MemoReferencePicker from "@/features/memo/components/MemoReferencePicker.vue";
+import NoteMarkdownView from "@/features/note/components/NoteMarkdownView.vue";
+import NoteReferencePicker from "@/features/note/components/NoteReferencePicker.vue";
 import {
-  buildMemoRefBlock,
+  buildNoteRefBlock,
   clampImageHeight,
   getImageGroupHeight,
   IMAGE_HEIGHT,
   insertAtCursor,
-  memoDisplayTitle,
+  noteDisplayTitle,
   setImageGroupHeight,
-  type MemoPickerItem,
-} from "@/features/memo/memoMarkdown";
+  type NotePickerItem,
+} from "@/features/note/noteMarkdown";
 import type {
-  MemoImageRenderRef,
-  MemoImageResizeRequest,
-  MemoPromptRenderRef,
-} from "@/features/memo/memoRender";
+  NoteImageRenderRef,
+  NoteImageResizeRequest,
+  NotePromptRenderRef,
+} from "@/features/note/noteRender";
 import { relativePathToAssetUrl } from "@/utils/assetUrl";
 import { formatLocalTime } from "@/utils/date";
 import {
@@ -51,10 +51,10 @@ import {
 } from "@/utils/localStorage";
 
 const PAGE_SIZE = 100;
-const SORT_KEY = "memo.sortBy";
-const SORT_DESC_KEY = "memo.sortDesc";
-const REGEX_KEY = "paim.search.regex.memo";
-const LIST_COLLAPSED_KEY = "memo.listCollapsed";
+const SORT_KEY = "note.sortBy";
+const SORT_DESC_KEY = "note.sortDesc";
+const REGEX_KEY = "paim.search.regex.note";
+const LIST_COLLAPSED_KEY = "note.listCollapsed";
 
 const SORT_OPTIONS = [
   { value: "updatedAt", label: "更新时间" },
@@ -66,7 +66,7 @@ const { showToast } = useToast();
 const nested = provideNestedDetails(showToast);
 
 const dataDir = ref("");
-const items = ref<MemoCard[]>([]);
+const items = ref<NoteCard[]>([]);
 const total = ref(0);
 const loading = ref(false);
 const loadingMore = ref(false);
@@ -88,7 +88,7 @@ let loadSeq = 0;
 let searchTimer: ReturnType<typeof setTimeout> | undefined;
 let autoOpenFirst = true;
 
-function buildQuery(offset: number): MemoListQuery {
+function buildQuery(offset: number): NoteListQuery {
   return {
     offset,
     limit: PAGE_SIZE,
@@ -102,14 +102,14 @@ function buildQuery(offset: number): MemoListQuery {
 const hasMore = computed(() => items.value.length < total.value);
 const searchPlaceholder = computed(() => `搜索标题/正文 · 共 ${total.value} 条`);
 const regexSearchPlaceholder = computed(() => `正则搜索标题/正文 · 共 ${total.value} 条`);
-const searchDescription = computed(() => `共 ${total.value} 条备忘录`);
+const searchDescription = computed(() => `共 ${total.value} 条笔记`);
 
 async function load(reset: boolean) {
   const my = ++loadSeq;
   if (reset) loading.value = true;
   else loadingMore.value = true;
   try {
-    const result = await commands.listMemosPage(buildQuery(reset ? 0 : items.value.length));
+    const result = await commands.listNotesPage(buildQuery(reset ? 0 : items.value.length));
     if (my !== loadSeq) return;
     invalidRegex.value = result.invalid_regex;
     total.value = result.total;
@@ -118,11 +118,11 @@ async function load(reset: boolean) {
       autoOpenFirst = false;
       const first = items.value[0];
       if (first && selectedId.value === null && !editing.value && !dirty.value) {
-        void openMemo(first.id);
+        void openNote(first.id);
       }
     }
   } catch (e) {
-    showToast(`加载备忘录失败：${e}`, "error");
+    showToast(`加载笔记失败：${e}`, "error");
   } finally {
     if (my === loadSeq) {
       loading.value = false;
@@ -161,7 +161,7 @@ watch([sortBy, sortDesc], () => void load(true));
 
 // —— 详情 / 编辑态 ——
 const selectedId = ref<string | null>(null);
-const detail = ref<MemoDetail | null>(null);
+const detail = ref<NoteDetail | null>(null);
 const detailLoading = ref(false);
 const editing = ref(false);
 const draftTitle = ref("");
@@ -211,36 +211,36 @@ const saveStatusText = computed(
 );
 
 const SPLIT_MIN_WIDTH = 700;
-const editViewPreference = ref<MemoEditView>("split");
+const editViewPreference = ref<NoteEditView>("split");
 const splitAvailable = ref(true);
-const editView = computed<MemoEditView>(() =>
+const editView = computed<NoteEditView>(() =>
   editViewPreference.value === "split" && !splitAvailable.value ? "edit" : editViewPreference.value,
 );
-const pendingNewMemoEditView = ref<MemoEditView | null>(null);
+const pendingNewNoteEditView = ref<NoteEditView | null>(null);
 let detailResizeObserver: ResizeObserver | undefined;
 let editViewWriteSeq = 0;
 
-function normalizedEditView(value: MemoEditView | undefined): MemoEditView {
+function normalizedEditView(value: NoteEditView | undefined): NoteEditView {
   return value === "edit" || value === "preview" ? value : "split";
 }
 
-async function setEditView(view: MemoEditView, persist = false): Promise<void> {
+async function setEditView(view: NoteEditView, persist = false): Promise<void> {
   if (!editing.value) return;
   if (view === "split" && !splitAvailable.value) return;
   const previous = editViewPreference.value;
   editViewPreference.value = view;
   if (!persist) return;
 
-  const memoId = selectedId.value;
+  const noteId = selectedId.value;
   const seq = ++editViewWriteSeq;
-  if (!memoId) {
-    pendingNewMemoEditView.value = view;
+  if (!noteId) {
+    pendingNewNoteEditView.value = view;
     return;
   }
   try {
-    await commands.setMemoEditView(memoId, view);
-    if (seq === editViewWriteSeq && detail.value?.memo.id === memoId) {
-      detail.value.memo.edit_view = view;
+    await commands.setNoteEditView(noteId, view);
+    if (seq === editViewWriteSeq && detail.value?.note.id === noteId) {
+      detail.value.note.edit_view = view;
     }
   } catch (e) {
     if (seq === editViewWriteSeq && editViewPreference.value === view) {
@@ -254,8 +254,8 @@ function updateSplitAvailability(width: number) {
   splitAvailable.value = width >= SPLIT_MIN_WIDTH;
 }
 
-const baselineTitle = computed(() => detail.value?.memo.title ?? "");
-const baselineContent = computed(() => detail.value?.memo.content_md ?? "");
+const baselineTitle = computed(() => detail.value?.note.title ?? "");
+const baselineContent = computed(() => detail.value?.note.content_md ?? "");
 const dirty = computed(
   () =>
     editing.value &&
@@ -267,7 +267,7 @@ const titleInvalid = computed(
   () =>
     editing.value &&
     !hasTitle.value &&
-    (titleTouched.value || dirty.value || detail.value?.memo.title === ""),
+    (titleTouched.value || dirty.value || detail.value?.note.title === ""),
 );
 const titleInputInvalid = computed(
   () => editing.value && !hasTitle.value && (titleTouched.value || dirty.value),
@@ -281,7 +281,7 @@ const detailMetaText = computed(() => {
   const promptCount = d.prompts.filter((item) => !item.is_deleted).length;
   const count =
     imageCount === 0 && promptCount === 0 ? "无引用" : `图像 ${imageCount} · 提示词 ${promptCount}`;
-  return `${count} · ${formatLocalTime(d.memo.updated_at)}`;
+  return `${count} · ${formatLocalTime(d.note.updated_at)}`;
 });
 
 interface ConfirmState {
@@ -336,7 +336,7 @@ function guardInvalidDraft(action: () => void) {
   action();
 }
 
-async function openMemo(id: string) {
+async function openNote(id: string) {
   saveSeq += 1;
   pendingSave = false;
   saving = false;
@@ -345,17 +345,17 @@ async function openMemo(id: string) {
   titleTouched.value = false;
   imageHeightPanel.value = null;
   try {
-    detail.value = await commands.getMemo(id);
-    editViewPreference.value = normalizedEditView(detail.value.memo.edit_view);
-    pendingNewMemoEditView.value = null;
+    detail.value = await commands.getNote(id);
+    editViewPreference.value = normalizedEditView(detail.value.note.edit_view);
+    pendingNewNoteEditView.value = null;
     selectedId.value = id;
     editing.value = true;
-    draftTitle.value = detail.value.memo.title;
-    draftContent.value = detail.value.memo.content_md;
+    draftTitle.value = detail.value.note.title;
+    draftContent.value = detail.value.note.content_md;
     clearDraftRefs();
     saveState.value = "saved";
   } catch (e) {
-    showToast(`打开备忘录失败：${e}`, "error");
+    showToast(`打开笔记失败：${e}`, "error");
   } finally {
     detailLoading.value = false;
     await nextTick();
@@ -363,12 +363,12 @@ async function openMemo(id: string) {
   }
 }
 
-function selectMemo(card: MemoCard) {
+function selectNote(card: NoteCard) {
   if (selectedId.value === card.id && detail.value) return;
   guardInvalidDraft(() => {
     void (async () => {
       await flushSave();
-      await openMemo(card.id);
+      await openNote(card.id);
     })();
   });
 }
@@ -389,7 +389,7 @@ async function startNewNow() {
   selectedId.value = null;
   editing.value = true;
   editViewPreference.value = "split";
-  pendingNewMemoEditView.value = null;
+  pendingNewNoteEditView.value = null;
   draftTitle.value = "";
   draftContent.value = "";
   clearDraftRefs();
@@ -415,26 +415,26 @@ async function save() {
   try {
     const created = !detail.value;
     const result = detail.value
-      ? await commands.updateMemo(detail.value.memo.id, draftTitle.value, draftContent.value)
-      : await commands.createMemo(draftTitle.value, draftContent.value);
+      ? await commands.updateNote(detail.value.note.id, draftTitle.value, draftContent.value)
+      : await commands.createNote(draftTitle.value, draftContent.value);
     if (my !== saveSeq) return;
     detail.value = result;
-    selectedId.value = result.memo.id;
-    if (created && pendingNewMemoEditView.value) {
-      const pendingView = pendingNewMemoEditView.value;
+    selectedId.value = result.note.id;
+    if (created && pendingNewNoteEditView.value) {
+      const pendingView = pendingNewNoteEditView.value;
       try {
-        if (pendingView !== result.memo.edit_view) {
-          await commands.setMemoEditView(result.memo.id, pendingView);
-          result.memo.edit_view = pendingView;
+        if (pendingView !== result.note.edit_view) {
+          await commands.setNoteEditView(result.note.id, pendingView);
+          result.note.edit_view = pendingView;
         }
       } catch (e) {
         showToast(`保存编辑视图失败：${e}`, "error");
       }
     }
-    pendingNewMemoEditView.value = null;
+    pendingNewNoteEditView.value = null;
     suppressAutoSave = true;
-    draftTitle.value = result.memo.title;
-    draftContent.value = result.memo.content_md;
+    draftTitle.value = result.note.title;
+    draftContent.value = result.note.content_md;
     await nextTick();
     suppressAutoSave = false;
     clearDraftRefs();
@@ -474,14 +474,14 @@ watch([draftTitle, draftContent], () => {
 
 async function requestDelete() {
   await flushSave();
-  const memo = detail.value;
-  if (!memo) return;
+  const note = detail.value;
+  if (!note) return;
   askConfirm(
-    "删除备忘录",
+    "删除笔记",
     "删除后可在回收站恢复。",
     async () => {
       try {
-        await commands.deleteMemo(memo.memo.id);
+        await commands.deleteNote(note.note.id);
         detail.value = null;
         selectedId.value = null;
         editing.value = false;
@@ -498,10 +498,10 @@ async function requestDelete() {
 
 async function toggleFavorite() {
   if (!detail.value) return;
-  const next = !detail.value.memo.is_favorite;
+  const next = !detail.value.note.is_favorite;
   try {
-    await commands.batchToggleMemoFavorite([detail.value.memo.id]);
-    detail.value.memo.is_favorite = next;
+    await commands.batchToggleNoteFavorite([detail.value.note.id]);
+    detail.value.note.is_favorite = next;
     await load(true);
   } catch (e) {
     showToast(`切换收藏失败：${e}`, "error");
@@ -522,10 +522,10 @@ async function openPicker() {
   pickerOpen.value = true;
 }
 
-async function onPickerConfirm(picked: MemoPickerItem[]) {
+async function onPickerConfirm(picked: NotePickerItem[]) {
   pickerOpen.value = false;
   if (picked.length === 0) return;
-  const block = buildMemoRefBlock(picked);
+  const block = buildNoteRefBlock(picked);
   const result = insertAtCursor(draftContent.value, block, pickerCaret);
   draftContent.value = result.text;
   for (const item of picked) {
@@ -557,7 +557,7 @@ function onMissing(message: string) {
   showToast(message, "warning");
 }
 
-function openImageHeightPanel(request: MemoImageResizeRequest) {
+function openImageHeightPanel(request: NoteImageResizeRequest) {
   if (!editing.value) return;
   imageHeightPanel.value = {
     occurrence: request.occurrence,
@@ -594,16 +594,16 @@ function openPrompt(id: string) {
 
 // —— 渲染映射 ——
 // 保存前草稿里新插入的引用还没有 detail 投影，单独缓存选择器带回的渲染字段。
-const draftImageRefs = ref<Record<string, MemoImageRenderRef>>({});
-const draftPromptRefs = ref<Record<string, MemoPromptRenderRef>>({});
+const draftImageRefs = ref<Record<string, NoteImageRenderRef>>({});
+const draftPromptRefs = ref<Record<string, NotePromptRenderRef>>({});
 
 function clearDraftRefs() {
   draftImageRefs.value = {};
   draftPromptRefs.value = {};
 }
 
-const imageRefs = computed<Record<string, MemoImageRenderRef>>(() => {
-  const out: Record<string, MemoImageRenderRef> = {};
+const imageRefs = computed<Record<string, NoteImageRenderRef>>(() => {
+  const out: Record<string, NoteImageRenderRef> = {};
   const dir = dataDir.value;
   for (const ref of detail.value?.images ?? []) {
     out[ref.source_id] = {
@@ -620,8 +620,8 @@ const imageRefs = computed<Record<string, MemoImageRenderRef>>(() => {
   return out;
 });
 
-const promptRefs = computed<Record<string, MemoPromptRenderRef>>(() => {
-  const out: Record<string, MemoPromptRenderRef> = {};
+const promptRefs = computed<Record<string, NotePromptRenderRef>>(() => {
+  const out: Record<string, NotePromptRenderRef> = {};
   for (const ref of detail.value?.prompts ?? []) {
     out[ref.source_id] = {
       id: ref.id,
@@ -634,9 +634,9 @@ const promptRefs = computed<Record<string, MemoPromptRenderRef>>(() => {
   return out;
 });
 
-function cardThumb(memo: MemoCard): string {
-  return memo.first_image_thumbnail_path && dataDir.value
-    ? relativePathToAssetUrl(dataDir.value, memo.first_image_thumbnail_path)
+function cardThumb(note: NoteCard): string {
+  return note.first_image_thumbnail_path && dataDir.value
+    ? relativePathToAssetUrl(dataDir.value, note.first_image_thumbnail_path)
     : "";
 }
 
@@ -645,16 +645,16 @@ const batch = useBatchSelection(
   () => items.value,
   (index) => {
     const item = items.value[index];
-    if (item) selectMemo(item);
+    if (item) selectNote(item);
   },
-  async () => commands.listMemoIds(buildQuery(0)),
+  async () => commands.listNoteIds(buildQuery(0)),
 );
 
 async function onBatchFavorite() {
   const ids = Array.from(batch.selectedIds.value);
   if (ids.length === 0) return;
   try {
-    await commands.batchToggleMemoFavorite(ids);
+    await commands.batchToggleNoteFavorite(ids);
     batch.exitBatch();
     await load(true);
   } catch (e) {
@@ -664,11 +664,11 @@ async function onBatchFavorite() {
 
 // —— 回收站 ——
 const trashOpen = ref(false);
-const trashed = ref<MemoCard[]>([]);
+const trashed = ref<NoteCard[]>([]);
 
 async function openTrash() {
   try {
-    trashed.value = await commands.listTrashedMemos();
+    trashed.value = await commands.listTrashedNotes();
     trashOpen.value = true;
   } catch (e) {
     showToast(`加载回收站失败：${e}`, "error");
@@ -676,12 +676,12 @@ async function openTrash() {
 }
 
 async function refreshTrash() {
-  trashed.value = await commands.listTrashedMemos();
+  trashed.value = await commands.listTrashedNotes();
 }
 
-async function restoreOne(memo: MemoCard) {
+async function restoreOne(note: NoteCard) {
   try {
-    await commands.restoreMemo(memo.id);
+    await commands.restoreNote(note.id);
     await refreshTrash();
     await load(true);
   } catch (e) {
@@ -689,13 +689,13 @@ async function restoreOne(memo: MemoCard) {
   }
 }
 
-function purgeOne(memo: MemoCard) {
+function purgeOne(note: NoteCard) {
   askConfirm(
     "彻底删除",
     "彻底删除后不可恢复。",
     async () => {
       try {
-        await commands.purgeMemo(memo.id);
+        await commands.purgeNote(note.id);
         await refreshTrash();
       } catch (e) {
         showToast(`彻底删除失败：${e}`, "error");
@@ -707,7 +707,7 @@ function purgeOne(memo: MemoCard) {
 
 async function restoreAll() {
   try {
-    await commands.restoreAllMemos();
+    await commands.restoreAllNotes();
     await refreshTrash();
     await load(true);
   } catch (e) {
@@ -721,7 +721,7 @@ function emptyTrashConfirm() {
     "全部彻底删除，不可恢复。",
     async () => {
       try {
-        await commands.emptyMemoTrash();
+        await commands.emptyNoteTrash();
         await refreshTrash();
       } catch (e) {
         showToast(`清空回收站失败：${e}`, "error");
@@ -731,7 +731,7 @@ function emptyTrashConfirm() {
   );
 }
 
-usePageStaleReload("memos", () => {
+usePageStaleReload("notes", () => {
   void load(true);
 });
 
@@ -763,15 +763,15 @@ onUnmounted(() => {
   <section class="flex h-full flex-col overflow-hidden px-6 pt-3 pb-4">
     <div
       role="toolbar"
-      aria-label="备忘录工具栏"
+      aria-label="笔记工具栏"
       class="grid shrink-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-3 pb-4"
     >
       <SearchBar
         v-model="keyword"
         :regex-mode="regexMode"
-        scope="memo"
-        id="memo-search"
-        label="搜索备忘录"
+        scope="note"
+        id="note-search"
+        label="搜索笔记"
         :description="searchDescription"
         :placeholder="searchPlaceholder"
         :regex-placeholder="regexSearchPlaceholder"
@@ -780,16 +780,16 @@ onUnmounted(() => {
       <button
         type="button"
         class="h-9 rounded-lg border border-gray-600 px-3 text-sm text-gray-200 transition-colors hover:bg-gray-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2 focus-visible:ring-offset-gray-900"
-        title="备忘录回收站"
+        title="笔记回收站"
         @click="openTrash"
       >
-        备忘录回收站
+        笔记回收站
       </button>
     </div>
 
     <div class="flex min-h-0 flex-1 overflow-hidden rounded-lg border border-gray-700 bg-gray-800">
       <aside
-        aria-label="备忘录列表"
+        aria-label="笔记列表"
         :class="[
           'relative flex shrink-0 flex-col border-r border-gray-700 transition-[inline-size] duration-[120ms] motion-reduce:transition-none',
           listCollapsed ? 'w-16' : 'w-[clamp(260px,22vw,340px)]',
@@ -797,7 +797,7 @@ onUnmounted(() => {
       >
         <div
           role="toolbar"
-          aria-label="备忘录列表工具栏"
+          aria-label="笔记列表工具栏"
           class="flex h-9 shrink-0 items-center justify-center gap-1 border-b border-gray-700"
           :class="listCollapsed ? 'px-1' : 'justify-between px-2'"
         >
@@ -807,16 +807,16 @@ onUnmounted(() => {
             :model-value="sortBy"
             :options="SORT_OPTIONS"
             :desc="sortDesc"
-            select-label="备忘录排序"
+            select-label="笔记排序"
             @update:model-value="setSortBy"
             @toggle-order="toggleSortDesc"
           />
           <button
             type="button"
             class="flex h-7 w-7 items-center justify-center rounded text-gray-400 transition-colors hover:bg-gray-700 hover:text-gray-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
-            :aria-label="listCollapsed ? '展开备忘录列表' : '收起备忘录列表'"
+            :aria-label="listCollapsed ? '展开笔记列表' : '收起笔记列表'"
             :aria-expanded="!listCollapsed"
-            aria-controls="memo-list-scroll"
+            aria-controls="note-list-scroll"
             @click="toggleListCollapsed"
           >
             <svg
@@ -834,9 +834,9 @@ onUnmounted(() => {
         </div>
 
         <div
-          id="memo-list-scroll"
+          id="note-list-scroll"
           ref="listEl"
-          class="memo-scroll min-h-0 flex-1 overflow-y-auto pb-16"
+          class="note-scroll min-h-0 flex-1 overflow-y-auto pb-16"
           role="list"
           @scroll="onListScroll"
         >
@@ -888,30 +888,30 @@ onUnmounted(() => {
               </svg>
             </div>
             <div>
-              <p class="text-sm text-gray-300">还没有备忘录</p>
+              <p class="text-sm text-gray-300">还没有笔记</p>
               <p class="mt-1 text-xs text-gray-400">点击列表底部 + 新建</p>
             </div>
           </div>
 
           <template v-else>
             <div
-              v-for="(memo, index) in items"
-              :key="memo.id"
+              v-for="(note, index) in items"
+              :key="note.id"
               role="listitem"
               tabindex="0"
               class="group relative flex cursor-pointer border-b border-gray-700/60 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-500"
               :class="[
                 listCollapsed ? 'justify-center px-2 py-2' : 'gap-3 px-3 py-3',
-                selectedId === memo.id ? 'bg-gray-700/60' : 'hover:bg-gray-700/40',
+                selectedId === note.id ? 'bg-gray-700/60' : 'hover:bg-gray-700/40',
               ]"
-              :aria-current="selectedId === memo.id ? 'true' : undefined"
-              @click="batch.onCardClick($event, index, memo.id)"
+              :aria-current="selectedId === note.id ? 'true' : undefined"
+              @click="batch.onCardClick($event, index, note.id)"
               @mousedown="batch.onCardMouseDown"
-              @keydown.enter.self="selectMemo(memo)"
-              @keydown.space.prevent.self="selectMemo(memo)"
+              @keydown.enter.self="selectNote(note)"
+              @keydown.space.prevent.self="selectNote(note)"
             >
               <span
-                v-if="selectedId === memo.id"
+                v-if="selectedId === note.id"
                 class="absolute inset-y-0 left-0 w-0.5 bg-blue-500"
                 aria-hidden="true"
               ></span>
@@ -924,22 +924,22 @@ onUnmounted(() => {
                     ? 'opacity-100'
                     : 'opacity-0 group-hover:opacity-100 focus-visible:opacity-100'
                 "
-                :checked="batch.isSelected(memo.id)"
-                :aria-label="`选择备忘录 ${memoDisplayTitle(memo)}`"
-                @click.stop="batch.onCheckSelect(index, memo.id)"
+                :checked="batch.isSelected(note.id)"
+                :aria-label="`选择笔记 ${noteDisplayTitle(note)}`"
+                @click.stop="batch.onCheckSelect(index, note.id)"
               />
               <img
-                v-if="cardThumb(memo)"
-                :src="cardThumb(memo)"
+                v-if="cardThumb(note)"
+                :src="cardThumb(note)"
                 alt=""
-                :title="listCollapsed ? memoDisplayTitle(memo) : undefined"
+                :title="listCollapsed ? noteDisplayTitle(note) : undefined"
                 class="h-10 w-10 shrink-0 rounded-md border border-gray-700 object-cover"
                 decoding="async"
               />
               <div
                 v-else
                 class="flex h-10 w-10 shrink-0 items-center justify-center rounded-md border border-gray-700 bg-gray-900/50 text-gray-500"
-                :title="listCollapsed ? memoDisplayTitle(memo) : undefined"
+                :title="listCollapsed ? noteDisplayTitle(note) : undefined"
               >
                 <svg
                   viewBox="0 0 24 24"
@@ -957,15 +957,15 @@ onUnmounted(() => {
                 </svg>
               </div>
               <span v-if="listCollapsed" class="visually-hidden">
-                {{ memoDisplayTitle(memo) }}
+                {{ noteDisplayTitle(note) }}
               </span>
               <div v-if="!listCollapsed" class="min-w-0 flex-1">
                 <div class="flex items-center gap-1">
                   <span class="truncate text-[length:var(--fs-12)] font-medium text-gray-100">
-                    {{ memoDisplayTitle(memo) }}
+                    {{ noteDisplayTitle(note) }}
                   </span>
                   <span
-                    v-if="memo.is_favorite"
+                    v-if="note.is_favorite"
                     role="img"
                     aria-label="已收藏"
                     class="shrink-0 text-amber-400"
@@ -1001,8 +1001,8 @@ onUnmounted(() => {
           <button
             type="button"
             class="pointer-events-auto flex h-11 w-11 items-center justify-center rounded-full bg-blue-600/80 text-white shadow-lg backdrop-blur-sm transition-[background-color,box-shadow,scale] hover:bg-blue-600 hover:shadow-xl active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 focus-visible:ring-offset-2 focus-visible:ring-offset-gray-800 motion-reduce:transition-none"
-            aria-label="新建备忘录"
-            title="新建备忘录"
+            aria-label="新建笔记"
+            title="新建笔记"
             @click="startNew"
           >
             <svg viewBox="0 0 24 24" fill="none" class="h-4 w-4" aria-hidden="true">
@@ -1020,7 +1020,7 @@ onUnmounted(() => {
       <main
         ref="detailEl"
         role="region"
-        aria-label="备忘录详情"
+        aria-label="笔记详情"
         class="flex min-w-0 flex-1 flex-col overflow-hidden bg-gray-800"
       >
         <template v-if="editing || detail">
@@ -1032,15 +1032,15 @@ onUnmounted(() => {
               class="h-9 min-w-0 flex-1 rounded-lg border bg-gray-900/40 px-3 text-[length:calc(var(--fs-detail)*1.15)] font-medium text-gray-100 placeholder-gray-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
               :class="titleInputInvalid ? 'border-red-500/70' : 'border-gray-600'"
               placeholder="标题"
-              aria-label="备忘录标题"
+              aria-label="笔记标题"
               :aria-invalid="titleInputInvalid"
-              aria-describedby="memo-save-status"
+              aria-describedby="note-save-status"
               @blur="titleTouched = true"
             />
             <div
               role="toolbar"
-              aria-label="备忘录操作"
-              aria-controls="memo-detail-body"
+              aria-label="笔记操作"
+              aria-controls="note-detail-body"
               focusgroup="toolbar wrap"
               class="flex shrink-0 items-center gap-1"
             >
@@ -1134,19 +1134,19 @@ onUnmounted(() => {
                 type="button"
                 class="flex h-9 w-9 items-center justify-center rounded-md transition-colors"
                 :class="
-                  detail?.memo.is_favorite
+                  detail?.note.is_favorite
                     ? 'text-amber-300 hover:bg-amber-500/10'
                     : 'text-gray-300 hover:bg-gray-700 hover:text-gray-100'
                 "
                 aria-label="收藏"
-                :aria-pressed="detail?.memo.is_favorite ?? false"
+                :aria-pressed="detail?.note.is_favorite ?? false"
                 title="收藏"
                 @click="toggleFavorite"
               >
                 <svg
                   viewBox="0 0 24 24"
-                  :fill="detail?.memo.is_favorite ? 'currentColor' : 'none'"
-                  :stroke="detail?.memo.is_favorite ? 'none' : 'currentColor'"
+                  :fill="detail?.note.is_favorite ? 'currentColor' : 'none'"
+                  :stroke="detail?.note.is_favorite ? 'none' : 'currentColor'"
                   stroke-width="1.5"
                   class="h-4 w-4"
                   aria-hidden="true"
@@ -1161,7 +1161,7 @@ onUnmounted(() => {
                 type="button"
                 class="flex h-9 w-9 items-center justify-center rounded-md text-red-400 transition-colors hover:bg-red-500/10"
                 title="删除"
-                aria-label="删除备忘录"
+                aria-label="删除笔记"
                 @click="requestDelete"
               >
                 <svg
@@ -1183,12 +1183,12 @@ onUnmounted(() => {
           </header>
 
           <div
-            id="memo-detail-body"
+            id="note-detail-body"
             role="group"
             aria-label="正文区"
             class="min-h-0 flex-1 overflow-hidden"
           >
-            <div v-if="detailLoading" class="memo-scroll h-full overflow-y-auto">
+            <div v-if="detailLoading" class="note-scroll h-full overflow-y-auto">
               <div class="min-h-full w-full space-y-4 p-4">
                 <div class="h-7 w-1/2 animate-pulse rounded bg-gray-700/70"></div>
                 <div class="h-3 w-full animate-pulse rounded bg-gray-700/50"></div>
@@ -1202,16 +1202,16 @@ onUnmounted(() => {
                 <textarea
                   ref="textareaEl"
                   v-model="draftContent"
-                  class="memo-scroll h-full min-h-0 min-w-0 w-full resize-none border-0 bg-transparent p-4 text-[length:var(--fs-13)] leading-[1.75] text-gray-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-500"
+                  class="note-scroll h-full min-h-0 min-w-0 w-full resize-none border-0 bg-transparent p-4 text-[length:var(--fs-13)] leading-[1.75] text-gray-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-500"
                   placeholder="Markdown 正文；用「添加引用」插入图像 / 提示词"
-                  aria-label="备忘录内容"
+                  aria-label="笔记内容"
                 ></textarea>
                 <div
                   role="region"
                   aria-label="Markdown 预览"
-                  class="memo-scroll h-full min-h-0 min-w-0 w-full overflow-y-auto border-l border-gray-700 bg-transparent p-4"
+                  class="note-scroll h-full min-h-0 min-w-0 w-full overflow-y-auto border-l border-gray-700 bg-transparent p-4"
                 >
-                  <MemoMarkdownView
+                  <NoteMarkdownView
                     :content="draftContent"
                     :images="imageRefs"
                     :prompts="promptRefs"
@@ -1227,18 +1227,18 @@ onUnmounted(() => {
                 v-else-if="editView === 'edit'"
                 ref="textareaEl"
                 v-model="draftContent"
-                class="memo-scroll h-full min-h-0 w-full resize-none border-0 bg-transparent p-4 text-[length:var(--fs-13)] leading-[1.75] text-gray-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-500"
+                class="note-scroll h-full min-h-0 w-full resize-none border-0 bg-transparent p-4 text-[length:var(--fs-13)] leading-[1.75] text-gray-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-500"
                 placeholder="Markdown 正文；用「添加引用」插入图像 / 提示词"
-                aria-label="备忘录内容"
+                aria-label="笔记内容"
               ></textarea>
 
               <div
                 v-else
                 role="region"
                 aria-label="Markdown 预览"
-                class="memo-scroll h-full min-h-0 w-full overflow-y-auto p-4"
+                class="note-scroll h-full min-h-0 w-full overflow-y-auto p-4"
               >
-                <MemoMarkdownView
+                <NoteMarkdownView
                   :content="draftContent"
                   :images="imageRefs"
                   :prompts="promptRefs"
@@ -1250,10 +1250,10 @@ onUnmounted(() => {
               </div>
             </template>
 
-            <div v-else-if="detail" class="memo-scroll h-full overflow-y-auto">
+            <div v-else-if="detail" class="note-scroll h-full overflow-y-auto">
               <div class="min-h-full w-full p-4">
-                <MemoMarkdownView
-                  :content="detail.memo.content_md"
+                <NoteMarkdownView
+                  :content="detail.note.content_md"
                   :images="imageRefs"
                   :prompts="promptRefs"
                   @open-image="openImage"
@@ -1269,7 +1269,7 @@ onUnmounted(() => {
             class="flex h-8 shrink-0 items-center justify-between border-t border-gray-700 px-8 text-xs"
           >
             <div
-              id="memo-save-status"
+              id="note-save-status"
               role="status"
               aria-label="自动保存状态"
               aria-atomic="true"
@@ -1286,7 +1286,7 @@ onUnmounted(() => {
               </span>
             </div>
             <div class="flex items-center gap-2">
-              <span v-if="detailMetaText" role="note" aria-label="备忘录信息" class="text-gray-500">
+              <span v-if="detailMetaText" role="group" aria-label="笔记信息" class="text-gray-500">
                 {{ detailMetaText }}
               </span>
               <button
@@ -1321,7 +1321,7 @@ onUnmounted(() => {
             </svg>
           </div>
           <div>
-            <p class="text-sm text-gray-300">选择一条备忘录</p>
+            <p class="text-sm text-gray-300">选择一条笔记</p>
             <p class="mt-1 text-xs text-gray-400">
               或点击列表底部 + 新建，把图像、提示词和想法放在一起
             </p>
@@ -1340,7 +1340,7 @@ onUnmounted(() => {
     >
       <div class="flex items-center gap-2">
         <label
-          :for="`memo-image-height-${imageHeightPanel.occurrence}`"
+          :for="`note-image-height-${imageHeightPanel.occurrence}`"
           class="text-xs font-medium text-gray-300"
         >
           图像高度
@@ -1364,7 +1364,7 @@ onUnmounted(() => {
       </div>
       <div class="mt-2 flex items-center gap-2">
         <input
-          :id="`memo-image-height-${imageHeightPanel.occurrence}`"
+          :id="`note-image-height-${imageHeightPanel.occurrence}`"
           type="range"
           class="min-w-0 flex-1 accent-blue-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
           :min="IMAGE_HEIGHT.min"
@@ -1380,7 +1380,7 @@ onUnmounted(() => {
       </div>
     </div>
 
-    <MemoReferencePicker
+    <NoteReferencePicker
       :open="pickerOpen"
       @close="pickerOpen = false"
       @confirm="onPickerConfirm"
@@ -1388,7 +1388,7 @@ onUnmounted(() => {
 
     <TrashOverlay
       :open="trashOpen"
-      title="备忘录回收站"
+      title="笔记回收站"
       :items="trashed"
       @close="trashOpen = false"
       @restore-all="restoreAll"
@@ -1399,7 +1399,7 @@ onUnmounted(() => {
           variant="trash"
           :item="item"
           :content="item.plain_text"
-          :title="memoDisplayTitle(item)"
+          :title="noteDisplayTitle(item)"
           :sub-title="item.deleted_at ? `删除于 ${formatLocalTime(item.deleted_at)}` : ''"
           :card-size="200"
           @restore="restoreOne(item)"
@@ -1431,7 +1431,7 @@ onUnmounted(() => {
   white-space: nowrap;
 }
 
-.memo-scroll {
+.note-scroll {
   scrollbar-width: thin;
   scrollbar-color: #4b5563 #1f2937;
   scrollbar-gutter: stable;
@@ -1439,7 +1439,7 @@ onUnmounted(() => {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .memo-scroll {
+  .note-scroll {
     scroll-behavior: auto;
   }
 }

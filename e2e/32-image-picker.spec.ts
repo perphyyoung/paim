@@ -123,7 +123,7 @@ test("图像选择界面：提示词/首图相似度排序与分数角标", asyn
   await expect(firstBtn).toBeDisabled();
 
   // 阈值 0.5：0.000 的那张被过滤
-  const scores = page.getByRole("note", { name: /^相似度 / });
+  const scores = page.getByRole("status", { name: /^相似度 / });
   await promptBtn.click();
   await expect(scores).toHaveText(["1.000", "0.707"]);
   await expect(page.getByText("相似图像 2 张")).toBeVisible();
@@ -145,7 +145,7 @@ test("图像选择界面：提示词/首图相似度排序与分数角标", asyn
   const reopened = page.getByRole("dialog", { name: "图像选择界面" });
   const firstBtn2 = reopened.getByRole("button", { name: "首图相似度" });
   await expect(firstBtn2).toBeEnabled();
-  const scores2 = reopened.getByRole("note", { name: /^相似度 / });
+  const scores2 = reopened.getByRole("status", { name: /^相似度 / });
   await firstBtn2.click();
   await expect(scores2).toHaveText(["0.707"]);
   // 文案按相似度返回结果重新统计（A 被排除、C 低于阈值）

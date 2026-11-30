@@ -1,15 +1,15 @@
-//! 备忘录领域服务单测：占位符解析、关系表重建、redirect 解析、回收站与分页。
+//! 笔记领域服务单测：占位符解析、关系表重建、redirect 解析、回收站与分页。
 
 use super::{
     batch_toggle_favorite, create, extract_refs, get, list_ids, list_page, list_trashed,
-    markdown_plain_text, purge, restore, set_edit_view, soft_delete, update, MemoEditView,
-    MemoListQuery,
+    markdown_plain_text, purge, restore, set_edit_view, soft_delete, update, NoteEditView,
+    NoteListQuery,
 };
 use crate::domain::list_query::SearchMode;
 use crate::infra::db;
 
 fn setup() -> (std::path::PathBuf, db::BkDb) {
-    let dir = db::test_temp_dir("memo-service");
+    let dir = db::test_temp_dir("note-service");
     let db = db::init(dir.join("paim.db")).expect("init test db");
     (dir, db)
 }
@@ -25,8 +25,8 @@ fn seed_entities(conn: &rusqlite::Connection) {
     .expect("seed entities");
 }
 
-fn query(search: &str) -> MemoListQuery {
-    MemoListQuery {
+fn query(search: &str) -> NoteListQuery {
+    NoteListQuery {
         offset: 0,
         limit: 50,
         search: search.into(),
@@ -89,18 +89,18 @@ fn create_and_update_rebuild_relations() {
     .expect("create");
     assert_eq!(created.images.len(), 1);
     assert_eq!(created.prompts.len(), 1);
-    assert!(created.memo.plain_text.contains("正文"));
+    assert!(created.note.plain_text.contains("正文"));
 
     let updated =
-        update(&conn, &created.memo.id, "新标题", "[[paim:prompt:pmt_1]]").expect("update");
-    assert_eq!(updated.memo.title, "新标题");
+        update(&conn, &created.note.id, "新标题", "[[paim:prompt:pmt_1]]").expect("update");
+    assert_eq!(updated.note.title, "新标题");
     assert!(updated.images.is_empty());
     assert_eq!(updated.prompts.len(), 1);
 
     let image_rels: i64 = conn
         .query_row(
-            "SELECT COUNT(*) FROM memo_image_relations WHERE memo_id = ?1",
-            [&created.memo.id],
+            "SELECT COUNT(*) FROM note_image_relations WHERE note_id = ?1",
+            [&created.note.id],
             |r| r.get(0),
         )
         .unwrap();
@@ -122,7 +122,7 @@ fn redirect_prefers_live_id_and_falls_back_to_new_image() {
         .unwrap();
 
     let created = create(&conn, "", "[[paim:image:img_1]]").expect("create");
-    let detail = get(&conn, &created.memo.id).unwrap().expect("detail");
+    let detail = get(&conn, &created.note.id).unwrap().expect("detail");
     assert_eq!(detail.images.len(), 1);
     assert_eq!(detail.images[0].id, "img_2");
     assert!(!detail.images[0].is_deleted);
@@ -130,7 +130,7 @@ fn redirect_prefers_live_id_and_falls_back_to_new_image() {
     // 还原旧图：活 id 优先，回到旧图
     conn.execute("UPDATE images SET is_deleted = 0 WHERE id = 'img_1'", [])
         .unwrap();
-    let detail = get(&conn, &created.memo.id).unwrap().expect("detail");
+    let detail = get(&conn, &created.note.id).unwrap().expect("detail");
     assert_eq!(detail.images[0].id, "img_1");
 }
 
@@ -141,18 +141,18 @@ fn trash_lifecycle_cascades_relations() {
     seed_entities(&conn);
 
     let created = create(&conn, "t", "[[paim:prompt:pmt_1]]").expect("create");
-    soft_delete(&conn, &created.memo.id).unwrap();
+    soft_delete(&conn, &created.note.id).unwrap();
     let trashed = list_trashed(&conn).unwrap();
     assert_eq!(trashed.len(), 1);
 
-    restore(&conn, &created.memo.id).unwrap();
+    restore(&conn, &created.note.id).unwrap();
     assert!(list_trashed(&conn).unwrap().is_empty());
 
-    purge(&conn, &created.memo.id).unwrap();
+    purge(&conn, &created.note.id).unwrap();
     let rel: i64 = conn
         .query_row(
-            "SELECT COUNT(*) FROM memo_prompt_relations WHERE memo_id = ?1",
-            [&created.memo.id],
+            "SELECT COUNT(*) FROM note_prompt_relations WHERE note_id = ?1",
+            [&created.note.id],
             |r| r.get(0),
         )
         .unwrap();
@@ -182,41 +182,41 @@ fn batch_toggle_favorite_flips_each_row() {
     let (_dir, db) = setup();
     let conn = db.0.lock().unwrap();
     let created = create(&conn, "t", "c").unwrap();
-    let n = batch_toggle_favorite(&conn, &[created.memo.id.clone()]).unwrap();
+    let n = batch_toggle_favorite(&conn, &[created.note.id.clone()]).unwrap();
     assert_eq!(n, 1);
-    let detail = get(&conn, &created.memo.id).unwrap().unwrap();
-    assert!(detail.memo.is_favorite);
+    let detail = get(&conn, &created.note.id).unwrap().unwrap();
+    assert!(detail.note.is_favorite);
 }
 
 #[test]
-fn edit_view_is_persisted_per_memo() {
+fn edit_view_is_persisted_per_note() {
     let (_dir, db) = setup();
     let conn = db.0.lock().unwrap();
     let first = create(&conn, "first", "").unwrap();
     let second = create(&conn, "second", "").unwrap();
-    assert_eq!(first.memo.edit_view, MemoEditView::Split);
+    assert_eq!(first.note.edit_view, NoteEditView::Split);
 
-    set_edit_view(&conn, &first.memo.id, MemoEditView::Preview).unwrap();
-    set_edit_view(&conn, &second.memo.id, MemoEditView::Edit).unwrap();
+    set_edit_view(&conn, &first.note.id, NoteEditView::Preview).unwrap();
+    set_edit_view(&conn, &second.note.id, NoteEditView::Edit).unwrap();
 
     assert_eq!(
-        get(&conn, &first.memo.id).unwrap().unwrap().memo.edit_view,
-        MemoEditView::Preview
+        get(&conn, &first.note.id).unwrap().unwrap().note.edit_view,
+        NoteEditView::Preview
     );
     assert_eq!(
-        get(&conn, &second.memo.id).unwrap().unwrap().memo.edit_view,
-        MemoEditView::Edit
+        get(&conn, &second.note.id).unwrap().unwrap().note.edit_view,
+        NoteEditView::Edit
     );
 }
 
 #[test]
-fn legacy_memos_without_edit_view_gets_default() {
-    let dir = db::test_temp_dir("memo-legacy-edit-view");
+fn legacy_notes_without_edit_view_gets_default() {
+    let dir = db::test_temp_dir("note-legacy-edit-view");
     let path = dir.join("paim.db");
     {
         let conn = rusqlite::Connection::open(&path).unwrap();
         conn.execute_batch(
-            "CREATE TABLE memos (
+            "CREATE TABLE notes (
                 id TEXT PRIMARY KEY,
                 title TEXT NOT NULL DEFAULT '',
                 content_md TEXT NOT NULL DEFAULT '',
@@ -227,19 +227,19 @@ fn legacy_memos_without_edit_view_gets_default() {
                 deleted_at TEXT,
                 is_favorite INTEGER DEFAULT 0
             );
-            INSERT INTO memos(id, title) VALUES ('memo_legacy', 'legacy');",
+            INSERT INTO notes(id, title) VALUES ('note_legacy', 'legacy');",
         )
         .unwrap();
     }
 
     let migrated = db::init(path).unwrap();
     let conn = migrated.0.lock().unwrap();
-    let detail = get(&conn, "memo_legacy").unwrap().unwrap();
-    assert_eq!(detail.memo.edit_view, MemoEditView::Split);
-    set_edit_view(&conn, "memo_legacy", MemoEditView::Preview).unwrap();
+    let detail = get(&conn, "note_legacy").unwrap().unwrap();
+    assert_eq!(detail.note.edit_view, NoteEditView::Split);
+    set_edit_view(&conn, "note_legacy", NoteEditView::Preview).unwrap();
     assert_eq!(
-        get(&conn, "memo_legacy").unwrap().unwrap().memo.edit_view,
-        MemoEditView::Preview
+        get(&conn, "note_legacy").unwrap().unwrap().note.edit_view,
+        NoteEditView::Preview
     );
 }
 
@@ -249,17 +249,17 @@ fn invalid_edit_view_falls_back_to_split() {
     let conn = db.0.lock().unwrap();
     let created = create(&conn, "t", "").unwrap();
     conn.execute(
-        "UPDATE memos SET edit_view = 'invalid' WHERE id = ?1",
-        [&created.memo.id],
+        "UPDATE notes SET edit_view = 'invalid' WHERE id = ?1",
+        [&created.note.id],
     )
     .unwrap();
     assert_eq!(
-        get(&conn, &created.memo.id)
+        get(&conn, &created.note.id)
             .unwrap()
             .unwrap()
-            .memo
+            .note
             .edit_view,
-        MemoEditView::Split
+        NoteEditView::Split
     );
 }
 
@@ -271,8 +271,8 @@ fn missing_target_is_ignored_in_relations() {
     assert!(created.images.is_empty());
     let rel: i64 = conn
         .query_row(
-            "SELECT COUNT(*) FROM memo_image_relations WHERE memo_id = ?1",
-            [&created.memo.id],
+            "SELECT COUNT(*) FROM note_image_relations WHERE note_id = ?1",
+            [&created.note.id],
             |r| r.get(0),
         )
         .unwrap();

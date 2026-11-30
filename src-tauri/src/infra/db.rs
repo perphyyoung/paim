@@ -266,9 +266,133 @@ where
 
 /// 打开（必要时创建）数据库并执行 DDL。
 /// 表名与字段名与 prompt-manager 完全一致，便于后续数据导入；
-/// 时间列沿用本项目的 ISO 8601 UTC 约定（详见项目 memory）。
+/// 时间列沿用本项目的 ISO 8601 UTC 约定（详见项目记忆文档）。
 pub fn init(path: PathBuf) -> rusqlite::Result<BkDb> {
     Ok(BkDb(Arc::new(DbConn::new(open_connection(path)?))))
+}
+
+fn migration_error(message: impl Into<String>) -> rusqlite::Error {
+    rusqlite::Error::SqliteFailure(
+        rusqlite::ffi::Error::new(rusqlite::ffi::SQLITE_ERROR),
+        Some(message.into()),
+    )
+}
+
+fn table_exists(conn: &Connection, table: &str) -> rusqlite::Result<bool> {
+    Ok(conn
+        .query_row(
+            "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?1",
+            [table],
+            |_| Ok(()),
+        )
+        .optional()?
+        .is_some())
+}
+
+fn column_exists(conn: &Connection, table: &str, column: &str) -> rusqlite::Result<bool> {
+    if !table_exists(conn, table)? {
+        return Ok(false);
+    }
+    let mut stmt = conn.prepare(&format!("PRAGMA table_info({table})"))?;
+    let exists = stmt
+        .query_map([], |row| row.get::<_, String>(1))?
+        .filter_map(Result::ok)
+        .any(|name| name == column);
+    Ok(exists)
+}
+
+fn rename_table_if_needed(conn: &Connection, legacy: &str, current: &str) -> rusqlite::Result<()> {
+    let legacy_exists = table_exists(conn, legacy)?;
+    let current_exists = table_exists(conn, current)?;
+    match (legacy_exists, current_exists) {
+        (true, true) => Err(migration_error(format!(
+            "数据库迁移冲突：{legacy} 与 {current} 同时存在，已中止以避免数据丢失"
+        ))),
+        (true, false) => {
+            conn.execute_batch(&format!("ALTER TABLE {legacy} RENAME TO {current}"))?;
+            Ok(())
+        }
+        _ => Ok(()),
+    }
+}
+
+fn ensure_renamed_column(
+    conn: &Connection,
+    table: &str,
+    legacy: &str,
+    current: &str,
+    decl: &str,
+) -> rusqlite::Result<()> {
+    if !table_exists(conn, table)? || column_exists(conn, table, current)? {
+        return Ok(());
+    }
+    if column_exists(conn, table, legacy)? {
+        conn.execute_batch(&format!(
+            "ALTER TABLE {table} RENAME COLUMN {legacy} TO {current}"
+        ))?;
+    } else {
+        conn.execute_batch(&format!("ALTER TABLE {table} ADD COLUMN {current} {decl}"))?;
+    }
+    Ok(())
+}
+
+/// 迁移 v5 及更早的持久化命名。旧名只允许出现在这里，产品代码不再使用。
+fn migrate_legacy_names(conn: &Connection) -> rusqlite::Result<()> {
+    rename_table_if_needed(conn, "memos", "notes")?;
+    rename_table_if_needed(conn, "memo_image_relations", "note_image_relations")?;
+    rename_table_if_needed(conn, "memo_prompt_relations", "note_prompt_relations")?;
+
+    ensure_renamed_column(conn, "note_image_relations", "memo_id", "note_id", "TEXT")?;
+    ensure_renamed_column(conn, "note_prompt_relations", "memo_id", "note_id", "TEXT")?;
+
+    conn.execute_batch(
+        "DROP INDEX IF EXISTS idx_memos_active_updated;
+         DROP INDEX IF EXISTS idx_memos_created_at;
+         DROP INDEX IF EXISTS idx_memos_is_deleted;
+         DROP INDEX IF EXISTS idx_memos_active_favorite;
+         DROP INDEX IF EXISTS idx_memos_active_title;
+         DROP INDEX IF EXISTS idx_memo_image_relations_memo_sort;
+         DROP INDEX IF EXISTS idx_memo_image_relations_image_id;
+         DROP INDEX IF EXISTS idx_memo_prompt_relations_memo_sort;
+         DROP INDEX IF EXISTS idx_memo_prompt_relations_prompt_id;",
+    )?;
+
+    if !table_exists(conn, "notes")? {
+        return Ok(());
+    }
+    let legacy_ids: i64 = conn.query_row(
+        "SELECT COUNT(*) FROM notes WHERE id LIKE 'memo_%'",
+        [],
+        |row| row.get(0),
+    )?;
+    if legacy_ids == 0 {
+        return Ok(());
+    }
+
+    conn.execute_batch("PRAGMA foreign_keys = OFF;")?;
+    let rewritten = conn.execute_batch(
+        "BEGIN IMMEDIATE;
+         UPDATE notes SET id = 'note_' || substr(id, 6) WHERE id LIKE 'memo_%';
+         UPDATE note_image_relations SET note_id = 'note_' || substr(note_id, 6)
+           WHERE note_id LIKE 'memo_%';
+         UPDATE note_prompt_relations SET note_id = 'note_' || substr(note_id, 6)
+           WHERE note_id LIKE 'memo_%';
+         COMMIT;",
+    );
+    if rewritten.is_err() {
+        let _ = conn.execute_batch("ROLLBACK;");
+    }
+    conn.execute_batch("PRAGMA foreign_keys = ON;")?;
+    rewritten?;
+
+    let mut check = conn.prepare("PRAGMA foreign_key_check")?;
+    let violations = check.query_map([], |_| Ok(()))?.count();
+    if violations > 0 {
+        return Err(migration_error(format!(
+            "数据库迁移后外键校验失败：{violations} 条"
+        )));
+    }
+    Ok(())
 }
 
 /// 打开（必要时创建）数据库并执行 DDL，返回裸连接。
@@ -281,7 +405,11 @@ pub fn open_connection(path: PathBuf) -> rusqlite::Result<Connection> {
         r#"
         PRAGMA journal_mode = WAL;
         PRAGMA foreign_keys = ON;
-
+        "#,
+    )?;
+    migrate_legacy_names(&conn)?;
+    conn.execute_batch(
+        r#"
         -- 提示词表
         CREATE TABLE IF NOT EXISTS prompts (
             id TEXT PRIMARY KEY,
@@ -294,7 +422,7 @@ pub fn open_connection(path: PathBuf) -> rusqlite::Result<Connection> {
             deleted_at TEXT,
             is_favorite INTEGER DEFAULT 0,
             is_safe INTEGER DEFAULT 1,
-            note TEXT DEFAULT '',
+            remark TEXT DEFAULT '',
             -- 语义向量（相似度检索）：f32 LE BLOB，写入前已 L2 归一化；老库由 ensure_column 补列
             vec BLOB
         );
@@ -317,7 +445,7 @@ pub fn open_connection(path: PathBuf) -> rusqlite::Result<Connection> {
             is_safe INTEGER DEFAULT 1,
             created_at TEXT DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
             updated_at TEXT DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
-            note TEXT DEFAULT '',
+            remark TEXT DEFAULT '',
             -- 语义向量（相似度检索）：f32 LE BLOB，写入前已 L2 归一化；老库由 ensure_column 补列
             vec BLOB
         );
@@ -360,8 +488,8 @@ pub fn open_connection(path: PathBuf) -> rusqlite::Result<Connection> {
             FOREIGN KEY (image_id) REFERENCES images(id) ON DELETE CASCADE
         );
 
-        -- 备忘录表：正文是 Markdown 源；plain_text 是派生纯文本（搜索 / 列表摘要用）
-        CREATE TABLE IF NOT EXISTS memos (
+        -- 笔记表：正文是 Markdown 源；plain_text 是派生纯文本（搜索 / 列表摘要用）
+        CREATE TABLE IF NOT EXISTS notes (
             id TEXT PRIMARY KEY,
             title TEXT NOT NULL DEFAULT '',
             content_md TEXT NOT NULL DEFAULT '',
@@ -374,28 +502,28 @@ pub fn open_connection(path: PathBuf) -> rusqlite::Result<Connection> {
             edit_view TEXT NOT NULL DEFAULT 'split'
         );
 
-        -- 备忘录-图像引用：保存时从 Markdown 占位符派生，sort_order 按首次出现顺序
-        CREATE TABLE IF NOT EXISTS memo_image_relations (
-            memo_id TEXT,
+        -- 笔记-图像引用：保存时从 Markdown 占位符派生，sort_order 按首次出现顺序
+        CREATE TABLE IF NOT EXISTS note_image_relations (
+            note_id TEXT,
             image_id TEXT,
             sort_order INTEGER DEFAULT 0,
-            PRIMARY KEY (memo_id, image_id),
-            FOREIGN KEY (memo_id) REFERENCES memos(id) ON DELETE CASCADE,
+            PRIMARY KEY (note_id, image_id),
+            FOREIGN KEY (note_id) REFERENCES notes(id) ON DELETE CASCADE,
             FOREIGN KEY (image_id) REFERENCES images(id) ON DELETE CASCADE
         );
 
-        -- 备忘录-提示词引用（与图像侧对称）
-        CREATE TABLE IF NOT EXISTS memo_prompt_relations (
-            memo_id TEXT,
+        -- 笔记-提示词引用（与图像侧对称）
+        CREATE TABLE IF NOT EXISTS note_prompt_relations (
+            note_id TEXT,
             prompt_id TEXT,
             sort_order INTEGER DEFAULT 0,
-            PRIMARY KEY (memo_id, prompt_id),
-            FOREIGN KEY (memo_id) REFERENCES memos(id) ON DELETE CASCADE,
+            PRIMARY KEY (note_id, prompt_id),
+            FOREIGN KEY (note_id) REFERENCES notes(id) ON DELETE CASCADE,
             FOREIGN KEY (prompt_id) REFERENCES prompts(id) ON DELETE CASCADE
         );
 
         -- 实体重定向：图像替换 / 提示词合并后「旧 id → 新 id」的软引用解析。
-        -- 不加外键：旧记录被彻底删除后，备忘录里的旧占位符仍要能解析到新实体。
+        -- 不加外键：旧记录被彻底删除后，笔记里的旧占位符仍要能解析到新实体。
         CREATE TABLE IF NOT EXISTS entity_redirects (
             from_kind TEXT NOT NULL,
             from_id TEXT NOT NULL,
@@ -474,15 +602,15 @@ pub fn open_connection(path: PathBuf) -> rusqlite::Result<Connection> {
         CREATE INDEX IF NOT EXISTS idx_images_deleted_updated ON images(is_deleted, updated_at DESC);
         CREATE INDEX IF NOT EXISTS idx_prompt_image_relations_prompt_sort ON prompt_image_relations(prompt_id, sort_order ASC);
         CREATE INDEX IF NOT EXISTS idx_prompt_image_relations_image_id ON prompt_image_relations(image_id);
-        CREATE INDEX IF NOT EXISTS idx_memos_active_updated ON memos(updated_at DESC) WHERE is_deleted = 0;
-        CREATE INDEX IF NOT EXISTS idx_memos_created_at ON memos(created_at DESC);
-        CREATE INDEX IF NOT EXISTS idx_memos_is_deleted ON memos(is_deleted);
-        CREATE INDEX IF NOT EXISTS idx_memos_active_favorite ON memos(updated_at DESC) WHERE is_deleted = 0 AND is_favorite = 1;
-        CREATE INDEX IF NOT EXISTS idx_memos_active_title ON memos(title) WHERE is_deleted = 0;
-        CREATE INDEX IF NOT EXISTS idx_memo_image_relations_memo_sort ON memo_image_relations(memo_id, sort_order ASC);
-        CREATE INDEX IF NOT EXISTS idx_memo_image_relations_image_id ON memo_image_relations(image_id);
-        CREATE INDEX IF NOT EXISTS idx_memo_prompt_relations_memo_sort ON memo_prompt_relations(memo_id, sort_order ASC);
-        CREATE INDEX IF NOT EXISTS idx_memo_prompt_relations_prompt_id ON memo_prompt_relations(prompt_id);
+        CREATE INDEX IF NOT EXISTS idx_notes_active_updated ON notes(updated_at DESC) WHERE is_deleted = 0;
+        CREATE INDEX IF NOT EXISTS idx_notes_created_at ON notes(created_at DESC);
+        CREATE INDEX IF NOT EXISTS idx_notes_is_deleted ON notes(is_deleted);
+        CREATE INDEX IF NOT EXISTS idx_notes_active_favorite ON notes(updated_at DESC) WHERE is_deleted = 0 AND is_favorite = 1;
+        CREATE INDEX IF NOT EXISTS idx_notes_active_title ON notes(title) WHERE is_deleted = 0;
+        CREATE INDEX IF NOT EXISTS idx_note_image_relations_note_sort ON note_image_relations(note_id, sort_order ASC);
+        CREATE INDEX IF NOT EXISTS idx_note_image_relations_image_id ON note_image_relations(image_id);
+        CREATE INDEX IF NOT EXISTS idx_note_prompt_relations_note_sort ON note_prompt_relations(note_id, sort_order ASC);
+        CREATE INDEX IF NOT EXISTS idx_note_prompt_relations_prompt_id ON note_prompt_relations(prompt_id);
         CREATE INDEX IF NOT EXISTS idx_entity_redirects_to ON entity_redirects(to_kind, to_id);
         CREATE INDEX IF NOT EXISTS idx_prompt_tag_relations_tag_id ON prompt_tag_relations(tag_id);
         CREATE INDEX IF NOT EXISTS idx_image_tag_relations_image_id ON image_tag_relations(image_id);
@@ -505,9 +633,11 @@ CREATE INDEX IF NOT EXISTS idx_images_active_file_name ON images(file_name) WHER
     )?;
     // 幂等加列：`CREATE TABLE IF NOT EXISTS` 只对新库生效，老库需 ALTER。
     // images / prompts 的语义向量列在**同一次迁移**里补齐（相似度检索用）。
+    ensure_renamed_column(&conn, "prompts", "note", "remark", "TEXT DEFAULT ''")?;
+    ensure_renamed_column(&conn, "images", "note", "remark", "TEXT DEFAULT ''")?;
     ensure_column(&conn, "images", "vec", "BLOB")?;
     ensure_column(&conn, "prompts", "vec", "BLOB")?;
-    ensure_column(&conn, "memos", "edit_view", "TEXT NOT NULL DEFAULT 'split'")?;
+    ensure_column(&conn, "notes", "edit_view", "TEXT NOT NULL DEFAULT 'split'")?;
     Ok(conn)
 }
 
@@ -548,8 +678,8 @@ pub fn gen_id(prefix: &str) -> String {
 pub const PROMPT_ID_PREFIX: &str = "pmt";
 /// 图像主键前缀。
 pub const IMAGE_ID_PREFIX: &str = "img";
-/// 备忘录主键前缀。
-pub const MEMO_ID_PREFIX: &str = "memo";
+/// 笔记主键前缀。
+pub const NOTE_ID_PREFIX: &str = "note";
 
 /// 数据目录基准：
 /// - 环境变量 PAIM_DATA_DIR 优先（e2e 测试用它指向 temp/ 下的隔离目录）；

@@ -188,7 +188,7 @@ async function doCompress() {
 
 const edit = ref(false);
 const fileName = ref("");
-const note = ref("");
+const remark = ref("");
 const origSrc = ref("");
 const tags = ref<{ id: number; name: string }[]>([]);
 interface LinkedPrompt {
@@ -196,7 +196,7 @@ interface LinkedPrompt {
   title: string;
   content: string;
   content_translate: string;
-  note: string;
+  remark: string;
   is_favorite: boolean;
   is_safe: boolean;
   tags: string[];
@@ -469,15 +469,15 @@ const {
   // 展示态/编辑态文本：文件名与备注随编辑缓冲切换；关联提示词字段只读，恒取 currentPrompt
   getTexts: () => ({
     fileName: edit.value ? fileName.value : (current.value?.file_name ?? ""),
-    note: edit.value ? note.value : (current.value?.note ?? ""),
+    remark: edit.value ? remark.value : (current.value?.remark ?? ""),
     prompt_title: currentPrompt.value?.title ?? "",
     prompt_content: currentPrompt.value?.content ?? "",
     prompt_translate: currentPrompt.value?.content_translate ?? "",
-    prompt_note: currentPrompt.value?.note ?? "",
+    prompt_note: currentPrompt.value?.remark ?? "",
   }),
   // 关联提示词字段在图像详情内只读（无编辑控件），命中跳转走滚动定位
   getEditEl: (f) =>
-    f === "fileName" ? fileNameEditEl.value : f === "note" ? noteEditEl.value : null,
+    f === "fileName" ? fileNameEditEl.value : f === "remark" ? noteEditEl.value : null,
   getContainer: () => rootEl.value,
   // 上层弹窗打开时放行 Ctrl+F（判定见下方 overlayOpen）
   guard: () => !overlayOpen.value,
@@ -534,7 +534,7 @@ watch(currentPrompt, resetToFirst);
 
 function syncFields() {
   fileName.value = current.value?.file_name ?? "";
-  note.value = current.value?.note ?? "";
+  remark.value = current.value?.remark ?? "";
 }
 /// 取消编辑：退出编辑态并把草稿重置回字段原值，避免残留未保存的编辑（与提示词详情 cancelEdit 对称）
 function cancelEdit() {
@@ -585,16 +585,16 @@ async function saveFields() {
   // 逐字段脏检查：只把真正变化的字段传给后端，未变化的传 null（后端不写）
   // 注意用 === null 判断，不能用真值判断：清空备注时传的是 ""，是有意要写的
   const nextFileName = fileName.value.trim() === (img.file_name ?? "") ? null : fileName.value;
-  const nextNote = note.value === (img.note ?? "") ? null : note.value;
-  if (nextFileName === null && nextNote === null) {
+  const nextRemark = remark.value === (img.remark ?? "") ? null : remark.value;
+  if (nextFileName === null && nextRemark === null) {
     edit.value = false;
     showToast("没有改动", "info");
     return;
   }
   try {
-    const upd = await commands.updateImageDetail(img.id, nextFileName, nextNote, null, null);
+    const upd = await commands.updateImageDetail(img.id, nextFileName, nextRemark, null, null);
     img.file_name = upd.file_name;
-    img.note = upd.note;
+    img.remark = upd.remark;
     emit("update");
     edit.value = false;
     showToast("已保存", "success");
@@ -999,7 +999,7 @@ const fmtLocal = formatLocalTime;
             <textarea
               v-if="edit"
               ref="noteEditEl"
-              v-model="note"
+              v-model="remark"
               rows="1"
               class="textarea-autogrow mt-1 max-h-[16lh] min-h-[calc(1lh_+_0.5rem)] w-full rounded border px-2 py-1 text-sm border-gray-600 bg-gray-800 text-gray-200"
             />
@@ -1007,7 +1007,7 @@ const fmtLocal = formatLocalTime;
               v-else
               class="mt-1 whitespace-pre-wrap text-[length:var(--fs-detail)] text-gray-200"
             >
-              <HighlightText :segments="fieldSegs.note" :active-index="activeMatch" />
+              <HighlightText :segments="fieldSegs.remark" :active-index="activeMatch" />
             </div>
           </div>
 

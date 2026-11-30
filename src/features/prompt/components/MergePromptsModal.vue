@@ -357,9 +357,9 @@ function doMerge() {
                 >
                 <span v-if="preview.tag_names.length === 0" class="text-gray-500">无</span>
               </p>
-              <p v-if="preview.merged_note" class="flex gap-1">
+              <p v-if="preview.merged_remark" class="flex gap-1">
                 <span class="shrink-0 text-gray-400">备注（合并）：</span>
-                <span class="whitespace-pre-wrap text-gray-300">{{ preview.merged_note }}</span>
+                <span class="whitespace-pre-wrap text-gray-300">{{ preview.merged_remark }}</span>
               </p>
               <p class="text-xs text-gray-500">
                 新提示词不携带译文（如有需要合并后重新翻译）；收藏取两侧「或」

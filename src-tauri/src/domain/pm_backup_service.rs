@@ -297,9 +297,9 @@ fn replace_tables(conn: &Connection, pm_db: &Path) -> Result<(i64, i64), String>
             "DELETE FROM prompt_tag_relations;
              DELETE FROM image_tag_relations;
              DELETE FROM prompt_image_relations;
-             DELETE FROM memo_image_relations;
-             DELETE FROM memo_prompt_relations;
-             DELETE FROM memos;
+             DELETE FROM note_image_relations;
+             DELETE FROM note_prompt_relations;
+             DELETE FROM notes;
              DELETE FROM entity_redirects;
              DELETE FROM prompt_tags;
              DELETE FROM image_tags;
@@ -360,6 +360,7 @@ INSERT INTO db_version (version, applied_at)
 /// 从 pm_import 灌入 prompts，并把 created_at/updated_at/deleted_at 规整为 ISO 8601 UTC。
 fn import_prompts(conn: &Connection) -> rusqlite::Result<()> {
     let mut stmt = conn.prepare(
+        // pm 源库仍使用旧列名 note；写入 paim 时映射到 remark。
         "SELECT id, title, content, content_translate, created_at, updated_at, is_deleted, deleted_at, is_favorite, is_safe, note FROM pm_import.prompts",
     )?;
     let rows: Vec<(
@@ -392,9 +393,9 @@ fn import_prompts(conn: &Connection) -> rusqlite::Result<()> {
         })?
         .collect::<rusqlite::Result<Vec<_>>>()?;
     let mut insert = conn.prepare(
-        "INSERT INTO prompts (id, title, content, content_translate, created_at, updated_at, is_deleted, deleted_at, is_favorite, is_safe, note) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11)",
+        "INSERT INTO prompts (id, title, content, content_translate, created_at, updated_at, is_deleted, deleted_at, is_favorite, is_safe, remark) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11)",
     )?;
-    for (id, title, content, ct, ca, ua, del, da, fav, safe, note) in rows {
+    for (id, title, content, ct, ca, ua, del, da, fav, safe, remark) in rows {
         insert.execute(rusqlite::params![
             id,
             title,
@@ -406,7 +407,7 @@ fn import_prompts(conn: &Connection) -> rusqlite::Result<()> {
             da.as_deref().map(normalize_ts),
             fav,
             safe,
-            note
+            remark
         ])?;
     }
     Ok(())
@@ -415,6 +416,7 @@ fn import_prompts(conn: &Connection) -> rusqlite::Result<()> {
 /// 从 pm_import 灌入 images，并把 created_at/updated_at/deleted_at 规整为 ISO 8601 UTC。
 fn import_images(conn: &Connection) -> rusqlite::Result<()> {
     let mut stmt = conn.prepare(
+        // pm 源库仍使用旧列名 note；写入 paim 时映射到 remark。
         "SELECT id, file_name, stored_name, relative_path, thumbnail_path, md5, width, height, file_size, gen_params, is_deleted, deleted_at, is_favorite, is_safe, created_at, updated_at, note FROM pm_import.images",
     )?;
     let rows: Vec<(
@@ -459,7 +461,7 @@ fn import_images(conn: &Connection) -> rusqlite::Result<()> {
         })?
         .collect::<rusqlite::Result<Vec<_>>>()?;
     let mut insert = conn.prepare(
-        "INSERT INTO images (id, file_name, stored_name, relative_path, thumbnail_path, md5, width, height, file_size, gen_params, is_deleted, deleted_at, is_favorite, is_safe, created_at, updated_at, note) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17)",
+        "INSERT INTO images (id, file_name, stored_name, relative_path, thumbnail_path, md5, width, height, file_size, gen_params, is_deleted, deleted_at, is_favorite, is_safe, created_at, updated_at, remark) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17)",
     )?;
     for (
         id,
@@ -478,7 +480,7 @@ fn import_images(conn: &Connection) -> rusqlite::Result<()> {
         safe,
         ca,
         ua,
-        note,
+        remark,
     ) in rows
     {
         insert.execute(rusqlite::params![
@@ -498,7 +500,7 @@ fn import_images(conn: &Connection) -> rusqlite::Result<()> {
             safe,
             normalize_ts(&ca),
             normalize_ts(&ua),
-            note
+            remark
         ])?;
     }
     Ok(())

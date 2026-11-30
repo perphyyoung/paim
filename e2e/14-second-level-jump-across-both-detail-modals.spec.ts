@@ -11,7 +11,7 @@
  *
  * 定位口径（AGENTS.md 的 e2e 语义化规则）：`.first()` / `.nth(n)` 只用在**顺序本身有含义**处 ——
  * 层叠详情的 DOM 顺序（底部原始详情在最前）与多张关联图的格序（第 n 张）；其余一律语义定位。
- * 内容图一律 `getByRole("img")`：详情里的索引状态图标是 `role="note"`（VecStatusIcon），不会混进来。
+ * 内容图一律 `getByRole("img")`：详情里的索引状态图标是 `role="status"`（VecStatusIcon），不会混进来。
  */
 import { expect } from "@playwright/test";
 import {

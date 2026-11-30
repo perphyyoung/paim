@@ -11,7 +11,7 @@ import SearchHelpPopover from "@/components/SearchHelpPopover.vue";
 const props = defineProps<{
   modelValue: string;
   regexMode: boolean;
-  scope: "prompt" | "image" | "memo";
+  scope: "prompt" | "image" | "note";
   placeholder: string;
   regexPlaceholder?: string;
   id?: string;

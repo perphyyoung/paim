@@ -37,7 +37,7 @@
 | 31  | 保存后界面卡死（dev 只报 `Maximum recursive updates`）    | 信号型状态（`revision`）的**订阅者反向播报同一信号**（`notifyUpdated → reportChanged → revision++`）→ 一次内容变化即永久自持循环；Vue 的递归守卫只在 dev 构建生效，release 直接冻结（连日志都停写）。终局修法＝**订阅只做本地重拉 + 内容变化点发无载荷信号 + 页面置脏重拉**。                                                                                                                                                                          |
 | 32  | 弹窗内点收藏/安全「界面毫无反应」（要重开才更新）         | 列表是**浅响应**（`shallowRef`）：详情就地改某条对象自己的字段不会触发重渲染，此前靠页面 `replaceItem` 浅赋值**顺带**刷新；事件改成无载荷后这条顺带链路断了 → `touch()` 这类"内容就地变更后显式通知依赖者"的手段必须由浅响应容器的持有者提供。                                                                                                                                                                                                         |
 | 33  | 对侧详情停在旧快照（删除态 / 改了标签文案都要重开才更新） | 缓存的键是**对侧实体 id**，其失效点不止「关系变化」：后端按 `is_deleted` 过滤后才返回、对侧字段又直接显示在本侧 —— 删除态与改实体两类变化都改变结果，但都不碰关联表、没人通知缓存；受影响的对侧条目无法精确枚举（只能整池 clear）。收口到 views 层单模块 `src/views/detailEntityInvalidation.ts`（成功侧写法见 开发经验.md 第 8 节）。                                                                                                                 |
-| 34  | e2e 按角色取图像，撞上同为 `role="img"` 的索引状态图标    | 同一个 `role` 被两种语义不同的元素共用时，**基于角色的定位与计数都会被污染**：`VecStatusIcon`（`<span role="img" aria-label=…>`）与内容图共用 `img` 角色 → 点击类报 strict mode、计数类比预期多 1（更隐蔽）。修法：给图标换更贴切的 `role="note"`（`aria-label` 仍在），e2e 图标断言改 `getByRole("note", { name })`。                                                                                                                                 |
+| 34  | e2e 按角色取图像，撞上同为 `role="img"` 的索引状态图标    | 同一个 `role` 被两种语义不同的元素共用时，**基于角色的定位与计数都会被污染**：`VecStatusIcon`（`<span role="img" aria-label=…>`）与内容图共用 `img` 角色 → 点击类报 strict mode、计数类比预期多 1（更隐蔽）。修法：给图标换更贴切的 `role="status"`（`aria-label` 仍在），e2e 图标断言改 `getByRole("status", { name })`。                                                                                                                                 |
 | 35  | 非法正则把列表拖进重试风暴                                | 恒失败的块必须有「放弃」标记，否则 `ensureRange` 每帧重新拉起（10ms 一次）；用户输入的非法正则优先退化为空结果，而不是沿 IPC 抛错误路径。                                                                                                                                                                                                                                                                                                              |
 | 36  | 相似结果页首行缩略图破图（只有「提示词详情关联图」入口）  | 四个入口原先有三种口径（传 asset URL / 传裸磁盘路径 / 不传由结果页自取），裸路径那条把 `D:\…` 当 `<img src>` 直接破图。修法：全部只传 id，两侧取图命令同形（`get_image_thumbs` / `get_prompt_thumbs`）由 `resolveThumbUrls` 统一解析（见 开发经验.md 第 4 节）；破图在 Playwright 里也算「可见」，断言必须看 `naturalWidth > 0`。                                                                                                                      |
 | 37  | 右键压缩后详情破图：带 alpha 的 WebP 被写坏了 EXIF 位置   | WebP 要求图像数据块（`VP8`/`VP8L`）紧跟 `ALPH`，元数据放最后。`little_exif 0.6.23` 的 `pre_exif_chunks` 漏了 `ALPH`，把 `EXIF` 插到 `ALPH` 后、`VP8` 前 → libwebp 直接拒绝解码（Pillow 报 `could not create decoder object`，WebView2 里是破图）。只有**带 alpha**（PNG color type 6）的图会中招。修法：不再用它写 WebP，由 `image_service` 按 RIFF 规范自行组装（EXIF 追加到末尾、置 VP8X 的 EXIF 位、补 VP8X、更新 RIFF 长度），并补容器级单测。     |
@@ -1064,7 +1064,7 @@ Playwright 把该 worker 判失败，报错落在 `e2e-helpers.ts::disposeApp` �
 
 ### 修法与验证
 
-- 给图标换一个更贴切的角色：`role="note"`（可访问名仍由 `aria-label` 提供），e2e 的图标断言改为 `getByRole("note", { name: "已建立相似度向量" })`；
+- 给图标换一个更贴切的角色：`role="status"`（可访问名仍由 `aria-label` 提供），e2e 的图标断言改为 `getByRole("status", { name: "已建立相似度向量" })`；
 - 此后 `getByRole("img")` 在详情里就等于「内容图」，`toHaveCount(count)`、`.nth(N)` 语义都直白；
 - 全量 e2e 73 条通过（`pnpm check` + `sentrux` 同绿）。
 
@@ -1217,11 +1217,11 @@ Playwright 把该 worker 判失败，报错落在 `e2e-helpers.ts::disposeApp` �
 
 ### 现象
 
-备忘录编辑态点「添加引用」并插入图像 / 提示词后，分栏预览里出现「图像已删除」/「提示词已删除」；保存后阅读态却正常显示。
+笔记编辑态点「添加引用」并插入图像 / 提示词后，分栏预览里出现「图像已删除」/「提示词已删除」；保存后阅读态却正常显示。
 
 ### 根因
 
-预览用的 `imageRefs` / `promptRefs` 只从已保存的 `detail` 映射构造。插入引用只改 `draftContent`，草稿里的新 id 没有对应渲染字段；`memoRender.ts` 把「没有映射」和「目标已软删」合并成同一个 chip。
+预览用的 `imageRefs` / `promptRefs` 只从已保存的 `detail` 映射构造。插入引用只改 `draftContent`，草稿里的新 id 没有对应渲染字段；`noteRender.ts` 把「没有映射」和「目标已软删」合并成同一个 chip。
 
 ### 为什么难发现
 

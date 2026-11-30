@@ -50,7 +50,7 @@ test("从图像选择界面导入：图像继承提示词的安全评级", async
   await invokeCommand(page, "update_image_detail", {
     id: imageId,
     fileName: null,
-    note: null,
+    remark: null,
     isFavorite: null,
     isSafe: false,
   });

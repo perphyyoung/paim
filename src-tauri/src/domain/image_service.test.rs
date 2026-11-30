@@ -148,7 +148,7 @@ fn replace_image_copies_relations_and_meta() {
     let (old, _) = import_with(&conn, &images_dir, &thumbs_dir, src_a.to_str().unwrap()).unwrap();
     // 预置旧图元数据、关联提示词与标签
     conn.execute(
-        "UPDATE images SET note = '备注', is_favorite = 1, is_safe = 0 WHERE id = ?1",
+        "UPDATE images SET remark = '备注', is_favorite = 1, is_safe = 0 WHERE id = ?1",
         rusqlite::params![old.id],
     )
     .unwrap();
@@ -236,14 +236,14 @@ fn replace_image_copies_relations_and_meta() {
     assert_eq!(old_tag, 1, "旧图应保留原标签关联");
 
     // 元数据（备注/收藏/安全）复制到新图
-    let (note, fav, safe): (String, bool, bool) = conn
+    let (remark, fav, safe): (String, bool, bool) = conn
         .query_row(
-            "SELECT note, is_favorite, is_safe FROM images WHERE id = ?1",
+            "SELECT remark, is_favorite, is_safe FROM images WHERE id = ?1",
             rusqlite::params![new_img.id],
             |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
         )
         .unwrap();
-    assert_eq!(note, "备注");
+    assert_eq!(remark, "备注");
     assert!(fav);
     assert!(!safe);
 }

@@ -141,7 +141,7 @@ function seed({ dir, images, prompts, tags, force }) {
     // —— 图像（每张 0~2 个标签，留一批无标签）——
     const insImage = db.prepare(
       `INSERT INTO images(id, file_name, stored_name, relative_path, thumbnail_path, md5, width, height,
-                          file_size, gen_params, is_favorite, is_safe, created_at, updated_at, note)
+                          file_size, gen_params, is_favorite, is_safe, created_at, updated_at, remark)
        VALUES (?, ?, ?, ?, NULL, ?, ?, ?, ?, '{}', ?, ?, ?, ?, ?)`,
     );
     const linkImageTag = db.prepare(
@@ -177,7 +177,7 @@ function seed({ dir, images, prompts, tags, force }) {
     // —— 提示词（每 4 条留一条无图、每 10 条给两条关联以覆盖 无图/多图）——
     const insPrompt = db.prepare(
       `INSERT INTO prompts(id, title, content, content_translate, is_favorite, is_safe,
-                           created_at, updated_at, note)
+                           created_at, updated_at, remark)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     );
     const linkPromptTag = db.prepare(

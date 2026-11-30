@@ -10,7 +10,7 @@ import { isPlaceholder, usePagedBlocks, type BlockPage } from "./usePagedBlocks"
 
 interface Row {
   id: string;
-  note?: string;
+  remark?: string;
 }
 
 /// 可外部决定何时 settle 的 promise（编排「慢响应」「失败」用）
@@ -256,9 +256,9 @@ describe("单条回写", () => {
     await flush();
 
     const before = p.items.value;
-    p.replaceItem("id-0", { id: "id-0", note: "已改" });
+    p.replaceItem("id-0", { id: "id-0", remark: "已改" });
     expect(p.items.value, "必须换新数组").not.toBe(before);
-    expect(p.items.value[0]).toEqual({ id: "id-0", note: "已改" });
+    expect(p.items.value[0]).toEqual({ id: "id-0", remark: "已改" });
     expect(p.items.value[1]).toEqual({ id: "id-1" });
 
     const after = p.items.value;

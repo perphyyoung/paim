@@ -25,7 +25,7 @@ pub struct Prompt {
     pub deleted_at: Option<String>,
     pub is_favorite: bool,
     pub is_safe: bool,
-    pub note: String,
+    pub remark: String,
     /// 相似度向量是否已建立（`vec IS NOT NULL`）：详情页展示索引状态，保存时据此决定是否弹失效确认
     pub has_vec: bool,
 }
@@ -62,7 +62,7 @@ pub fn create(conn: &Connection, content: &str, title: Option<String>) -> Result
 
 pub fn get_by_id(conn: &Connection, id: &str) -> Result<Option<Prompt>> {
     let mut stmt = conn.prepare(
-        "SELECT id, title, content, content_translate, created_at, updated_at, is_deleted, deleted_at, is_favorite, is_safe, note, vec IS NOT NULL
+        "SELECT id, title, content, content_translate, created_at, updated_at, is_deleted, deleted_at, is_favorite, is_safe, remark, vec IS NOT NULL
          FROM prompts WHERE id = ?1",
     )?;
     let mut rows = stmt.query_map(rusqlite::params![id], row_to_prompt)?;
@@ -83,7 +83,7 @@ pub fn list(conn: &Connection) -> Result<Vec<PromptCard>> {
 
 /// 主页/回收站列表的卡片投影：与 `Prompt` 相比去掉恒定的 `is_deleted`
 /// （未删除列表恒 false、回收站恒 true，前端零使用），与图像侧 `ImageCard` 对称。
-/// `content` / `content_translate` / `note` 为卡片与详情编辑所需，保留在投影内。
+/// `content` / `content_translate` / `remark` 为卡片与详情编辑所需，保留在投影内。
 #[derive(Debug, Serialize, Clone, specta::Type)]
 pub struct PromptCard {
     pub id: String,
@@ -95,7 +95,7 @@ pub struct PromptCard {
     pub deleted_at: Option<String>,
     pub is_favorite: bool,
     pub is_safe: bool,
-    pub note: String,
+    pub remark: String,
     /// 相似度向量是否已建立（`vec IS NOT NULL`）：卡片/详情数据自带索引状态，无额外查询
     pub has_vec: bool,
 }
@@ -111,7 +111,7 @@ pub struct PaginatedPrompts {
 
 /// 卡片投影列：与 `PromptCard` 字段一一对应，顺序即 `row_to_prompt_card` 的取列顺序。
 const PCARD_COLS: &str =
-    "id, title, content, content_translate, created_at, updated_at, deleted_at, is_favorite, is_safe, note, vec IS NOT NULL";
+    "id, title, content, content_translate, created_at, updated_at, deleted_at, is_favorite, is_safe, remark, vec IS NOT NULL";
 
 fn row_to_prompt_card(row: &rusqlite::Row) -> Result<PromptCard> {
     Ok(PromptCard {
@@ -124,7 +124,7 @@ fn row_to_prompt_card(row: &rusqlite::Row) -> Result<PromptCard> {
         deleted_at: row.get(6)?,
         is_favorite: row.get(7)?,
         is_safe: row.get(8)?,
-        note: row.get(9)?,
+        remark: row.get(9)?,
         has_vec: row.get(10)?,
     })
 }
@@ -155,7 +155,7 @@ fn sort_column(sort: &str) -> &'static str {
 }
 
 /// 分页查询的 WHERE 片段与绑定值：search（标题 / 内容 / 译文 / 备注 / 标签名）+ 所选标签（AND）+ 反选。
-/// 搜索范围与前端 `matchesKeyword([title, content, content_translate, note], tagNames)` 对齐。
+/// 搜索范围与前端 `matchesKeyword([title, content, content_translate, remark], tagNames)` 对齐。
 fn page_filter(q: &ListQuery) -> (String, Vec<Value>) {
     let mut sql = String::new();
     let mut params: Vec<Value> = Vec::new();
@@ -166,7 +166,7 @@ fn page_filter(q: &ListQuery) -> (String, Vec<Value>) {
             list_query::SearchMode::Substring => {
                 // ESCAPE '\' 配合 escape_like：否则用户输入单个 % 会匹配全部、_ 匹配任意单字符
                 sql.push_str(
-                    " AND (title LIKE ? ESCAPE '\\' OR content LIKE ? ESCAPE '\\' OR content_translate LIKE ? ESCAPE '\\' OR note LIKE ? ESCAPE '\\'
+                    " AND (title LIKE ? ESCAPE '\\' OR content LIKE ? ESCAPE '\\' OR content_translate LIKE ? ESCAPE '\\' OR remark LIKE ? ESCAPE '\\'
                            OR EXISTS (SELECT 1 FROM prompt_tag_relations r2 JOIN prompt_tags t2 ON t2.id = r2.tag_id WHERE r2.prompt_id = prompts.id AND t2.name LIKE ? ESCAPE '\\'))",
                 );
                 let like = format!("%{}%", crate::infra::text_utils::escape_like(search));
@@ -178,7 +178,7 @@ fn page_filter(q: &ListQuery) -> (String, Vec<Value>) {
                 // 正则模式：`X REGEXP ?` 走 `infra::regexp` 注册的标量函数。
                 // 语法受 Rust regex 限制（无 lookaround）：整词写 `\bsole\b`，不含 camisole。
                 sql.push_str(
-                    " AND (title REGEXP ? OR content REGEXP ? OR content_translate REGEXP ? OR note REGEXP ?
+                    " AND (title REGEXP ? OR content REGEXP ? OR content_translate REGEXP ? OR remark REGEXP ?
                            OR EXISTS (SELECT 1 FROM prompt_tag_relations r2 JOIN prompt_tags t2 ON t2.id = r2.tag_id WHERE r2.prompt_id = prompts.id AND t2.name REGEXP ?))",
                 );
                 for _ in 0..5 {
@@ -495,7 +495,7 @@ pub fn update_detail(
     title: Option<String>,
     content: Option<String>,
     content_translate: Option<String>,
-    note: Option<String>,
+    remark: Option<String>,
     is_favorite: Option<bool>,
     is_safe: Option<bool>,
 ) -> std::result::Result<Option<Prompt>, AppError> {
@@ -533,8 +533,8 @@ pub fn update_detail(
         sets.push("content_translate = ?".into());
         params.push(Box::new(v));
     }
-    if let Some(v) = note {
-        sets.push("note = ?".into());
+    if let Some(v) = remark {
+        sets.push("remark = ?".into());
         params.push(Box::new(v));
     }
     if let Some(v) = is_favorite {
@@ -1008,7 +1008,7 @@ fn row_to_prompt(row: &rusqlite::Row) -> Result<Prompt> {
         deleted_at: row.get(7)?,
         is_favorite: row.get::<_, i64>(8)? != 0,
         is_safe: row.get::<_, i64>(9)? != 0,
-        note: row.get(10)?,
+        remark: row.get(10)?,
         has_vec: row.get(11)?,
     })
 }

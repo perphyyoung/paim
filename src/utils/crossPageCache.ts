@@ -2,7 +2,7 @@
 // 当某页的操作改变了另一页展示的数据时（如上传带提示词的图像、删除/恢复提示词），
 // 标记对应页为脏；该页经 usePageStaleReload 在激活（或设置关闭）时消费标记并重载。
 
-export type PageKey = "images" | "prompts" | "memos";
+export type PageKey = "images" | "prompts" | "notes";
 
 const stalePages = new Set<PageKey>();
 

@@ -1,25 +1,25 @@
 <script setup lang="ts">
 /**
- * 备忘录引用选择器：图像 / 提示词两页签，搜索 + 分页加载 + 多选。
+ * 笔记引用选择器：图像 / 提示词两页签，搜索 + 分页加载 + 多选。
  * 只返回 id 与标签；插入 Markdown 的动作由调用方完成（光标处插入）。
  */
 import { computed, ref, watch } from "vue";
 import { commands, type ImageCard, type ListQuery, type PromptCard } from "@/bindings";
 import { relativePathToAssetUrl } from "@/utils/assetUrl";
 import { ModalZ } from "@/utils/modalZ";
-import { memoDisplayTitle, type MemoPickerItem } from "../memoMarkdown";
+import { noteDisplayTitle, type NotePickerItem } from "../noteMarkdown";
 
 const props = withDefaults(
   defineProps<{
     open: boolean;
     z?: number;
   }>(),
-  { z: ModalZ.memoReferencePicker },
+  { z: ModalZ.noteReferencePicker },
 );
 
 const emit = defineEmits<{
   (e: "close"): void;
-  (e: "confirm", items: MemoPickerItem[]): void;
+  (e: "confirm", items: NotePickerItem[]): void;
 }>();
 
 const PAGE_SIZE = 100;
@@ -34,7 +34,7 @@ const promptItems = ref<PromptCard[]>([]);
 const promptTotal = ref(0);
 const promptLoading = ref(false);
 
-const selected = ref<Map<string, MemoPickerItem>>(new Map());
+const selected = ref<Map<string, NotePickerItem>>(new Map());
 const selectedCount = computed(() => selected.value.size);
 
 let searchTimer: ReturnType<typeof setTimeout> | undefined;
@@ -132,7 +132,7 @@ function close() {
   emit("close");
 }
 
-async function withImagePaths(item: MemoPickerItem): Promise<MemoPickerItem> {
+async function withImagePaths(item: NotePickerItem): Promise<NotePickerItem> {
   if (item.kind !== "image") return item;
   try {
     const img = await commands.getImageDetail(item.id);
@@ -314,12 +314,12 @@ watch(keyword, () => {
                     ? 'border-blue-500 ring-2 ring-blue-500/60'
                     : 'border-gray-700'
                 "
-                :aria-label="`选择提示词 ${memoDisplayTitle(prompt)}`"
+                :aria-label="`选择提示词 ${noteDisplayTitle(prompt)}`"
                 :aria-pressed="isPromptSelected(prompt.id)"
                 @click="selectPrompt(prompt)"
               >
                 <p class="truncate text-sm font-medium text-gray-100">
-                  {{ memoDisplayTitle(prompt) }}
+                  {{ noteDisplayTitle(prompt) }}
                 </p>
                 <p class="mt-1 line-clamp-2 whitespace-pre-wrap text-xs text-gray-400">
                   {{ prompt.content }}
