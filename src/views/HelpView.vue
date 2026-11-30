@@ -44,7 +44,11 @@ const SHORTCUTS: KeyboardGroup[] = [
       { keys: ["Ctrl+F"], meaning: "聚焦搜索框" },
       { keys: ["Ctrl+P", "Ctrl+I"], meaning: "切换到提示词主页 / 图像主页" },
       { keys: ["Ctrl+T"], meaning: "展开或收起标签筛选区" },
-      { keys: ["Ctrl+A"], meaning: "全选当前页卡片（用于批量操作；焦点在文本输入框时不拦截）" },
+      {
+        keys: ["Ctrl+A"],
+        meaning:
+          "提示词 / 图像主页全选当前页卡片；笔记主页在非文本 / 预览区域全选当前筛选结果；Markdown 预览内只选预览文本，文本输入框内保留原生全选",
+      },
       { keys: ["F5"], meaning: "刷新缓存（整页重载）" },
       { keys: ["Alt+I"], meaning: "显示或隐藏主页卡片信息" },
       { keys: ["Shift+点击", "Ctrl+点击"], meaning: "连选 / 追加选中卡片（批量操作）" },

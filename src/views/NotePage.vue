@@ -5,7 +5,16 @@
  * 引用以自定义占位符存在正文里（`[[paim:image:<id>]]` / `[[paim:prompt:<id>]]`），
  * 保存时由后端重建派生关系表；本页只负责展示、编辑、插入占位符与打开对侧详情。
  */
-import { computed, nextTick, onMounted, onUnmounted, ref, watch } from "vue";
+import {
+  computed,
+  nextTick,
+  onActivated,
+  onDeactivated,
+  onMounted,
+  onUnmounted,
+  ref,
+  watch,
+} from "vue";
 import {
   commands,
   type NoteCard,
@@ -650,6 +659,47 @@ const batch = useBatchSelection(
   async () => commands.listNoteIds(buildQuery(0)),
 );
 
+const TEXT_INPUT_TYPES = new Set(["text", "search", "email", "url", "tel", "password", "number"]);
+
+function isEditableTarget(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false;
+  if (target.isContentEditable) return true;
+  if (target.tagName === "TEXTAREA" || target.tagName === "SELECT") return true;
+  if (target.tagName === "INPUT") return TEXT_INPUT_TYPES.has((target as HTMLInputElement).type);
+  return false;
+}
+
+function selectPreviewText(preview: HTMLElement): void {
+  if (!preview.textContent?.trim()) return;
+  const selection = window.getSelection();
+  if (!selection) return;
+  const range = document.createRange();
+  range.selectNodeContents(preview);
+  selection.removeAllRanges();
+  selection.addRange(range);
+}
+
+function onPageKeydown(e: KeyboardEvent) {
+  if (!(e.ctrlKey || e.metaKey) || e.code !== "KeyA") return;
+  if (e.altKey || e.shiftKey || e.repeat || e.isComposing) return;
+  const target = e.target instanceof Element ? e.target : null;
+  if (target?.closest('[role="dialog"][aria-modal="true"]')) return;
+  if (isEditableTarget(target)) return;
+
+  const preview = target?.closest<HTMLElement>("[data-note-preview]");
+  if (preview) {
+    e.preventDefault();
+    selectPreviewText(preview);
+    return;
+  }
+  if (total.value === 0) return;
+  e.preventDefault();
+  void batch.batchSelectAll();
+}
+
+onActivated(() => document.addEventListener("keydown", onPageKeydown));
+onDeactivated(() => document.removeEventListener("keydown", onPageKeydown));
+
 async function onBatchFavorite() {
   const ids = Array.from(batch.selectedIds.value);
   if (ids.length === 0) return;
@@ -788,6 +838,7 @@ onUnmounted(() => {
   void flushSave();
   if (saveTimer) clearTimeout(saveTimer);
   detailResizeObserver?.disconnect();
+  document.removeEventListener("keydown", onPageKeydown);
 });
 </script>
 
@@ -870,6 +921,7 @@ onUnmounted(() => {
           ref="listEl"
           class="note-scroll min-h-0 flex-1 overflow-y-auto pb-16"
           role="list"
+          aria-keyshortcuts="Control+A Meta+A"
           @scroll="onListScroll"
         >
           <div v-if="loading && items.length === 0" class="divide-y divide-gray-700/60">
@@ -1242,7 +1294,10 @@ onUnmounted(() => {
                 <div
                   role="region"
                   aria-label="Markdown 预览"
-                  class="note-scroll h-full min-h-0 min-w-0 w-full overflow-y-auto border-l border-gray-700 bg-transparent p-4"
+                  data-note-preview
+                  tabindex="0"
+                  aria-keyshortcuts="Control+A Meta+A"
+                  class="note-scroll h-full min-h-0 min-w-0 w-full overflow-y-auto border-l border-gray-700 bg-transparent p-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-500"
                 >
                   <NoteMarkdownView
                     :content="draftContent"
@@ -1269,7 +1324,10 @@ onUnmounted(() => {
                 v-else
                 role="region"
                 aria-label="Markdown 预览"
-                class="note-scroll h-full min-h-0 w-full overflow-y-auto p-4"
+                data-note-preview
+                tabindex="0"
+                aria-keyshortcuts="Control+A Meta+A"
+                class="note-scroll h-full min-h-0 w-full overflow-y-auto p-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-500"
               >
                 <NoteMarkdownView
                   :content="draftContent"
@@ -1283,7 +1341,15 @@ onUnmounted(() => {
               </div>
             </template>
 
-            <div v-else-if="detail" class="note-scroll h-full overflow-y-auto">
+            <div
+              v-else-if="detail"
+              role="region"
+              aria-label="Markdown 预览"
+              data-note-preview
+              tabindex="0"
+              aria-keyshortcuts="Control+A Meta+A"
+              class="note-scroll h-full overflow-y-auto focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-500"
+            >
               <div class="min-h-full w-full p-4">
                 <NoteMarkdownView
                   :content="detail.note.content_md"
