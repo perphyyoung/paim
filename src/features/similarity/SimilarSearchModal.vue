@@ -339,6 +339,7 @@ function pickPrompt(id: string) {
   <Teleport to="body">
     <div
       v-if="open"
+      data-navigation-dismiss
       class="fixed inset-0 flex items-center justify-center bg-black/40"
       :style="{ zIndex: modalZ }"
       role="dialog"

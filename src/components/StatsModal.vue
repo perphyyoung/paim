@@ -83,6 +83,7 @@ const statRows = computed<StatRow[]>(() => {
       @click.self="emit('close')"
     >
       <div
+        data-navigation-dismiss
         class="flex max-h-[80vh] min-w-[21rem] max-w-[90vw] flex-col rounded-lg border p-6 shadow-sm border-gray-700 bg-gray-800"
         role="dialog"
         aria-modal="true"

@@ -611,6 +611,7 @@ const fmtLocal = formatLocalTime;
     <!-- 详情弹窗：只保留右上 ✕ 关闭，点遮罩不关闭（防误触丢失浏览位置） -->
     <div
       v-if="open"
+      data-navigation-dismiss
       class="fixed inset-0 flex items-center justify-center bg-black/40"
       :style="{ zIndex: props.z ?? ModalZ.baseModal }"
       role="dialog"

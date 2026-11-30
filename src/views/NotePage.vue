@@ -15,6 +15,7 @@ import {
   ref,
   watch,
 } from "vue";
+import { onBeforeRouteLeave } from "vue-router";
 import {
   commands,
   type NoteCard,
@@ -689,7 +690,16 @@ function onPageKeydown(e: KeyboardEvent) {
 }
 
 onActivated(() => document.addEventListener("keydown", onPageKeydown));
-onDeactivated(() => document.removeEventListener("keydown", onPageKeydown));
+onDeactivated(() => {
+  document.removeEventListener("keydown", onPageKeydown);
+  nested.closeAll();
+});
+
+// 全局 Ctrl+P/I/N 会立即切页；离开前先把 600ms 防抖草稿落库。
+onBeforeRouteLeave(async () => {
+  await flushSave();
+  return true;
+});
 
 async function onBatchFavorite() {
   const ids = Array.from(batch.selectedIds.value);

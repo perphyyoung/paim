@@ -1,11 +1,11 @@
 <script setup lang="ts">
-import { RouterLink, RouterView, useRoute } from "vue-router";
+import { RouterLink, RouterView, useRoute, useRouter } from "vue-router";
 import { computed, onMounted, onUnmounted, ref, watch } from "vue";
 import { events } from "@/bindings";
 import { initFontFamily, initFontScale } from "@/utils/font";
 import { SETTINGS_CLOSED_EVENT } from "@/utils/crossPageCache";
 import { pendingImageDetailId } from "@/utils/pendingImageDetail";
-import { hasBlockingOverlay } from "@/utils/overlay";
+import { hasBlockingOverlay, hasNavigationBlockingOverlay } from "@/utils/overlay";
 import SettingsView from "@/views/SettingsView.vue";
 import SimilaritySettingsView from "@/views/SimilaritySettingsView.vue";
 import HelpView from "@/views/HelpView.vue";
@@ -34,6 +34,7 @@ function onHomeCardInfoKeydown(e: KeyboardEvent) {
 }
 onMounted(async () => {
   document.addEventListener("keydown", onHomeCardInfoKeydown);
+  document.addEventListener("keydown", onPageShortcutKeydown);
   unlistenGlobalShortcut = await events.globalShortcut.listen(() => {
     settingsOpen.value = !settingsOpen.value;
   });
@@ -45,6 +46,7 @@ onMounted(async () => {
 });
 onUnmounted(() => {
   document.removeEventListener("keydown", onHomeCardInfoKeydown);
+  document.removeEventListener("keydown", onPageShortcutKeydown);
   unlistenGlobalShortcut?.();
   unlistenOpenImageDetail?.();
 });
@@ -65,12 +67,32 @@ const tabs = [
   {
     path: "/notes",
     label: "笔记",
+    shortcut: "Ctrl+N",
     icon: "M5 4h10l4 4v12H5zM15 4v4h4M8 12h8M8 16h5" as const,
   },
 ];
 
 const route = useRoute();
+const router = useRouter();
 const isActive = (path: string) => computed(() => route.path === path);
+
+// 应用内全局主页切换：所有页面都可用，先于浏览器打印 / 新窗口默认行为。
+const PAGE_SHORTCUTS: Record<string, string> = {
+  KeyP: "/prompts",
+  KeyI: "/images",
+  KeyN: "/notes",
+};
+
+function onPageShortcutKeydown(e: KeyboardEvent) {
+  if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey || e.repeat || e.isComposing) return;
+  const path = PAGE_SHORTCUTS[e.code];
+  if (!path) return;
+  // 导航键始终阻止浏览器默认行为；确认框 / 选择器等未完成界面存在时暂停导航。
+  e.preventDefault();
+  if (hasNavigationBlockingOverlay()) return;
+  closeAppOverlays();
+  if (route.path !== path) void router.push(path);
+}
 
 // 两个设置悬浮面板的开关：通用设置（外观 + 数据）与相似度设置，各自独立
 const settingsOpen = ref(false);
@@ -87,6 +109,14 @@ const statsOpen = ref(false);
 
 // 帮助面板开关（侧栏「?」入口）。内容为静态表格、不改业务数据，故关闭时不广播脏标记事件
 const helpOpen = ref(false);
+
+// 主页导航快捷键显式切页前，收起 App 级浮层；页面级详情由路由切换卸载。
+function closeAppOverlays() {
+  settingsOpen.value = false;
+  similaritySettingsOpen.value = false;
+  statsOpen.value = false;
+  helpOpen.value = false;
+}
 
 // 刷新所有缓存：整页重载，KeepAlive 页面实例、跨页脏标记、滚动状态全部重建
 function reloadAll() {

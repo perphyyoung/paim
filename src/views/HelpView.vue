@@ -42,7 +42,11 @@ const SHORTCUTS: KeyboardGroup[] = [
     title: "主页与卡片",
     rows: [
       { keys: ["Ctrl+F"], meaning: "聚焦搜索框" },
-      { keys: ["Ctrl+P", "Ctrl+I"], meaning: "切换到提示词主页 / 图像主页" },
+      {
+        keys: ["Ctrl+P", "Ctrl+I", "Ctrl+N"],
+        meaning:
+          "切换到提示词主页 / 图像主页 / 笔记主页（应用内全局；可收起详情 / 设置，确认框等未完成界面暂停）",
+      },
       { keys: ["Ctrl+T"], meaning: "展开或收起标签筛选区" },
       {
         keys: ["Ctrl+A"],

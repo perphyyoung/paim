@@ -826,12 +826,14 @@ onActivated(() => {
   restoreSaved();
 });
 onDeactivated(() => {
+  if (detailOpen.value) closeDetail();
+  else nested.closeAll();
   cardTagAdd.deactivate();
   window.removeEventListener("click", closeCtxMenu);
   exitBatch(); // 切走主页时退出批量模式，避免误操作
 });
 
-// ---- 主页快捷键（统一注册：Ctrl+F 搜索、Ctrl+P/I 切页、F5 刷新、Ctrl+T 标签折叠、Ctrl+A 全选）----
+// ---- 页面局部快捷键（Ctrl+F 搜索、F5 刷新、Ctrl+T 标签折叠、Ctrl+A 全选；Ctrl+P/I/N 由 App 全局处理）----
 const searchBarRef = ref<InstanceType<typeof SearchBar> | null>(null);
 const searchInput = computed(() => searchBarRef.value?.inputEl ?? null);
 const tagFilterRef = ref<InstanceType<typeof TagFilterPanel> | null>(null);

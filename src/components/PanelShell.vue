@@ -34,6 +34,7 @@ defineEmits<{ close: [] }>();
       @click.self="$emit('close')"
     >
       <div
+        data-navigation-dismiss
         class="relative"
         :class="widthClass ?? 'w-[50vw] max-w-[50vw]'"
         role="dialog"

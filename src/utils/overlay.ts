@@ -22,11 +22,20 @@ function isVisible(el: HTMLElement): boolean {
   return style.display !== "none" && style.visibility !== "hidden";
 }
 
-export function hasBlockingOverlay(): boolean {
+function visibleOverlays(): HTMLElement[] {
   if (typeof document === "undefined" || typeof document.querySelectorAll !== "function") {
-    return false;
+    return [];
   }
-  return Array.from(document.querySelectorAll<HTMLElement>(OVERLAY_SELECTOR)).some(isVisible);
+  return Array.from(document.querySelectorAll<HTMLElement>(OVERLAY_SELECTOR)).filter(isVisible);
+}
+
+export function hasBlockingOverlay(): boolean {
+  return visibleOverlays().length > 0;
+}
+
+/** 导航快捷键可收起的浮层（详情 / 设置 / 统计 / 帮助）带 data-navigation-dismiss。 */
+export function hasNavigationBlockingOverlay(): boolean {
+  return visibleOverlays().some((el) => !el.hasAttribute("data-navigation-dismiss"));
 }
 
 export function isTextEditingTarget(target: EventTarget | null): boolean {
