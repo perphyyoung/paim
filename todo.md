@@ -37,13 +37,13 @@
 - 草稿预览：选择器带回 file_name / relative_path / title / content，保存前即可渲染新插入的图像 / 提示词卡片。
 - 连续图像空格分隔并排，在 Markdown 预览中水平居中且间距紧凑；容器不足自动换行；同行共享高度；悬停图像可调高度，正文点击不跳转，右上图标打开详情。
 - 提示词引用渲染为含标题和正文的卡片，右上图标打开详情；图像 / 提示词卡片入口均为 hover 显示。
+- 笔记列表支持批量删除到回收站；确认后批量软删，当前笔记被删时清空详情，回收站可恢复。
 - 文档已同步：README、通用语言、项目架构、CHANGE、docs/design、docs/开发经验、docs/lessons、docs/e2e测试、HelpView。
-- 测试：Rust `note_service` 与 schema 迁移单测；前端 `noteMarkdown` 纯逻辑；e2e 35 / 36 / 37 / 39 / 40 通过。
+- 测试：Rust `note_service` 与 schema 迁移单测；前端 `noteMarkdown` 纯逻辑；e2e 35 / 36 / 37 / 39 / 40 / 41 通过。
 
 ## 待完成
 
 - P1：实体侧「引用到笔记」/ 反查。
-- P1：笔记批量删除。
 - P1：引用排序。
 - P1：笔记标签。
 - P1：全文检索。

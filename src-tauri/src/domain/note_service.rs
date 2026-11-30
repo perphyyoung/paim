@@ -365,6 +365,24 @@ pub fn empty_trash(conn: &Connection) -> Result<usize> {
     conn.execute("DELETE FROM notes WHERE is_deleted = 1", [])
 }
 
+/// 批量软删除：把未删除的所选笔记一次移到回收站，返回实际受影响行数。
+pub fn batch_soft_delete(conn: &Connection, ids: &[String]) -> Result<usize> {
+    if ids.is_empty() {
+        return Ok(0);
+    }
+    let placeholders = vec!["?"; ids.len()].join(",");
+    conn.execute(
+        &format!(
+            "UPDATE notes
+             SET is_deleted = 1,
+                 deleted_at = strftime('%Y-%m-%dT%H:%M:%fZ','now'),
+                 updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now')
+             WHERE is_deleted = 0 AND id IN ({placeholders})"
+        ),
+        rusqlite::params_from_iter(ids.iter()),
+    )
+}
+
 /// 批量切换收藏（与两主页的 batch_toggle_* 同口径：逐条取反）。
 pub fn batch_toggle_favorite(conn: &Connection, ids: &[String]) -> Result<usize> {
     if ids.is_empty() {

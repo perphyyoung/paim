@@ -145,6 +145,15 @@ pub async fn empty_note_trash(db: State<'_, BkDb>) -> Result<usize, AppError> {
 
 #[tauri::command]
 #[specta::specta]
+pub async fn batch_delete_notes(db: State<'_, BkDb>, ids: Vec<String>) -> Result<usize, AppError> {
+    db::blocking(&db, move |conn| {
+        note_service::batch_soft_delete(conn, &ids).map_err(|e| AppError::Message(e.to_string()))
+    })
+    .await
+}
+
+#[tauri::command]
+#[specta::specta]
 pub async fn batch_toggle_note_favorite(
     db: State<'_, BkDb>,
     ids: Vec<String>,

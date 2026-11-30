@@ -95,6 +95,7 @@ export const commands = {
 	purgeNote: (id: string) => __TAURI_INVOKE<null>("purge_note", { id }),
 	restoreAllNotes: () => __TAURI_INVOKE<number>("restore_all_notes"),
 	emptyNoteTrash: () => __TAURI_INVOKE<number>("empty_note_trash"),
+	batchDeleteNotes: (ids: string[]) => __TAURI_INVOKE<number>("batch_delete_notes", { ids }),
 	batchToggleNoteFavorite: (ids: string[]) => __TAURI_INVOKE<number>("batch_toggle_note_favorite", { ids }),
 	/**
 	 *  选择图像文件（支持多选），返回所选路径；与 import_images 构成上传弹窗的动作对：

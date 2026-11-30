@@ -75,6 +75,7 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             commands::note::purge_note,
             commands::note::restore_all_notes,
             commands::note::empty_note_trash,
+            commands::note::batch_delete_notes,
             commands::note::batch_toggle_note_favorite,
             // —— 图像通用 ——
             commands::image::select_images,

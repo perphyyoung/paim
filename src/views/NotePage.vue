@@ -662,6 +662,38 @@ async function onBatchFavorite() {
   }
 }
 
+function onBatchDelete() {
+  const ids = Array.from(batch.selectedIds.value);
+  if (ids.length === 0) return;
+  const deletingCurrent = selectedId.value !== null && ids.includes(selectedId.value);
+  askConfirm(
+    "删除笔记",
+    `将选中的 ${ids.length} 条笔记移到笔记回收站，可在回收站恢复。`,
+    async () => {
+      try {
+        if (deletingCurrent) await flushSave();
+        const deleted = await commands.batchDeleteNotes(ids);
+        if (deletingCurrent) {
+          detail.value = null;
+          selectedId.value = null;
+          editing.value = false;
+          imageHeightPanel.value = null;
+          saveState.value = "idle";
+        }
+        batch.exitBatch();
+        await load(true);
+        showToast(
+          deleted > 0 ? `已删除 ${deleted} 条笔记` : "没有可删除的笔记",
+          deleted > 0 ? "success" : "info",
+        );
+      } catch (e) {
+        showToast(`批量删除失败：${e}`, "error");
+      }
+    },
+    true,
+  );
+}
+
 // —— 回收站 ——
 const trashOpen = ref(false);
 const trashed = ref<NoteCard[]>([]);
@@ -987,10 +1019,11 @@ onUnmounted(() => {
           v-if="!listCollapsed"
           :open="batch.batchOpen.value"
           :count="batch.selectedIds.value.size"
-          :buttons="['selectAll', 'invert', 'favorite', 'cancel']"
+          :buttons="['selectAll', 'invert', 'favorite', 'delete', 'cancel']"
           @select-all="batch.batchSelectAll"
           @invert="batch.batchInvert"
           @favorite="onBatchFavorite"
+          @delete="onBatchDelete"
           @cancel="batch.exitBatch"
         />
 

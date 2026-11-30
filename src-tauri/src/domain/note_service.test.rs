@@ -1,9 +1,9 @@
 //! 笔记领域服务单测：占位符解析、关系表重建、redirect 解析、回收站与分页。
 
 use super::{
-    batch_toggle_favorite, create, extract_refs, get, list_ids, list_page, list_trashed,
-    markdown_plain_text, purge, restore, set_edit_view, soft_delete, update, NoteEditView,
-    NoteListQuery,
+    batch_soft_delete, batch_toggle_favorite, create, extract_refs, get, list_ids, list_page,
+    list_trashed, markdown_plain_text, purge, restore, set_edit_view, soft_delete, update,
+    NoteEditView, NoteListQuery,
 };
 use crate::domain::list_query::SearchMode;
 use crate::infra::db;
@@ -186,6 +186,30 @@ fn batch_toggle_favorite_flips_each_row() {
     assert_eq!(n, 1);
     let detail = get(&conn, &created.note.id).unwrap().unwrap();
     assert!(detail.note.is_favorite);
+}
+
+#[test]
+fn batch_soft_delete_moves_selected_notes_to_trash() {
+    let (_dir, db) = setup();
+    let conn = db.0.lock().unwrap();
+    let first = create(&conn, "first", "").unwrap();
+    let second = create(&conn, "second", "").unwrap();
+    let third = create(&conn, "third", "").unwrap();
+
+    let deleted = batch_soft_delete(
+        &conn,
+        &[
+            first.note.id.clone(),
+            second.note.id.clone(),
+            "note_missing".into(),
+        ],
+    )
+    .unwrap();
+    assert_eq!(deleted, 2);
+    assert_eq!(list_page(&conn, &query("")).unwrap().total, 1);
+    assert_eq!(list_trashed(&conn).unwrap().len(), 2);
+    assert!(get(&conn, &third.note.id).unwrap().is_some());
+    assert!(get(&conn, &first.note.id).unwrap().unwrap().note.is_deleted);
 }
 
 #[test]
