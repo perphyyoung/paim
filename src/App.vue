@@ -13,6 +13,7 @@ import PanelShell from "@/components/PanelShell.vue";
 import SimilarityIcon from "@/components/SimilarityIcon.vue";
 import StatsModal from "@/components/StatsModal.vue";
 import ToastHost from "@/components/ToastHost.vue";
+import { useToast } from "@/components/useToast";
 import HomeCardHoverPreviewLayer from "@/components/HomeCardHoverPreviewLayer.vue";
 import { homeCardInfoVisible, toggleHomeCardInfo } from "@/utils/homeCardInfo";
 
@@ -82,6 +83,9 @@ const PAGE_SHORTCUTS: Record<string, string> = {
   KeyI: "/images",
   KeyN: "/notes",
 };
+const NAVIGATION_BLOCKED_TOAST = "请先完成或关闭当前弹窗";
+const { showToast } = useToast();
+let lastNavigationBlockedToastAt = 0;
 
 function onPageShortcutKeydown(e: KeyboardEvent) {
   if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey || e.repeat || e.isComposing) return;
@@ -89,7 +93,14 @@ function onPageShortcutKeydown(e: KeyboardEvent) {
   if (!path) return;
   // 导航键始终阻止浏览器默认行为；确认框 / 选择器等未完成界面存在时暂停导航。
   e.preventDefault();
-  if (hasNavigationBlockingOverlay()) return;
+  if (hasNavigationBlockingOverlay()) {
+    const now = Date.now();
+    if (now - lastNavigationBlockedToastAt > 1000) {
+      lastNavigationBlockedToastAt = now;
+      showToast(NAVIGATION_BLOCKED_TOAST, "warning");
+    }
+    return;
+  }
   closeAppOverlays();
   if (route.path !== path) void router.push(path);
 }

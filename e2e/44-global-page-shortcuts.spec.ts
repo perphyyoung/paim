@@ -6,6 +6,7 @@ import { expect } from "@playwright/test";
 import {
   createNoteViaUI,
   createPromptViaDialog,
+  expectToastAndDismiss,
   gotoNotesPage,
   gotoPromptsPage,
   openPromptDetail,
@@ -64,8 +65,13 @@ test("删除确认框打开时 Ctrl+P 暂停导航", async ({ page }) => {
   await expect(confirm).toBeVisible();
 
   await page.keyboard.press("Control+P");
+  await page.keyboard.press("Control+I");
   await expect(page).toHaveURL(atNotePage);
   await expect(confirm).toBeVisible();
+  await expect(page.getByRole("status").filter({ hasText: "请先完成或关闭当前弹窗" })).toHaveCount(
+    1,
+  );
+  await expectToastAndDismiss(page, "请先完成或关闭当前弹窗");
   await confirm.getByRole("button", { name: "取消", exact: true }).click();
 });
 

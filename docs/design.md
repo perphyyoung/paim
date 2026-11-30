@@ -217,7 +217,7 @@ showToast(message, type?, duration?); // type 默认 "info"；duration 缺省按
 > 组件内部的局部层级（见下一小节）与所在组件强耦合，不进常量表，仍就地写。
 >
 > **页面动作快捷键必须经过阻塞浮层守卫**：可见 `[aria-modal="true"]` / `role="dialog"` / `role="menu"` / `role="listbox"` / `[data-shortcut-blocker]` 存在时，`Ctrl+A`、`Ctrl+F`、`Ctrl+T`、`F5`、`Alt+I` 不作用于后台主页；浮层内文本输入框的 `Ctrl+A` 保留原生文本选择。自定义 dialog 不会像原生 `<dialog>.showModal()` 一样让背景 inert，因此不能只依赖 `aria-modal` 属性。
-> `Ctrl+P/I/N` 是主页导航例外：导航键始终阻止浏览器打印 / 新窗口；可导航收起浮层（详情 / 设置 / 统计 / 帮助，根节点带 `data-navigation-dismiss`）不阻塞切页，App 级浮层由 `closeAppOverlays()` 收起，页面详情由 `onDeactivated` 调 `closeDetail()` / `nested.closeAll()`。确认框、选择器、表单等未标记浮层仍暂停导航。
+> `Ctrl+P/I/N` 是主页导航例外：导航键始终阻止浏览器打印 / 新窗口；可导航收起浮层（详情 / 设置 / 统计 / 帮助，根节点带 `data-navigation-dismiss`）不阻塞切页，App 级浮层由 `closeAppOverlays()` 收起，页面详情由 `onDeactivated` 调 `closeDetail()` / `nested.closeAll()`。确认框、选择器、表单等未标记浮层仍暂停导航，并以 `warning` toast 提示「请先完成或关闭当前弹窗」；同一提示 1 秒内不重复堆叠。
 >
 > 各层对应的常量键：50 `baseModal`｜60 `contextMenuMask` / `inlineDialog`（同档互斥）｜70 `contextMenu`｜
 > 90 `tagDragGhost`｜100 `batchActionBar`｜110 `batchBarDialog` / `statsModal`（同档互斥）｜120 `mergePromptsModal`｜
