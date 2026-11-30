@@ -33,6 +33,7 @@ import { useBatchSelection } from "@/composables/useBatchSelection";
 import { provideNestedDetails } from "@/composables/useNestedDetails";
 import { usePageStaleReload } from "@/composables/usePageStaleReload";
 import { useToast } from "@/components/useToast";
+import { isTextEditingTarget, shortcutOverlayGuard } from "@/utils/overlay";
 import NoteMarkdownView from "@/features/note/components/NoteMarkdownView.vue";
 import NoteReferencePicker from "@/features/note/components/NoteReferencePicker.vue";
 import {
@@ -659,16 +660,6 @@ const batch = useBatchSelection(
   async () => commands.listNoteIds(buildQuery(0)),
 );
 
-const TEXT_INPUT_TYPES = new Set(["text", "search", "email", "url", "tel", "password", "number"]);
-
-function isEditableTarget(target: EventTarget | null): boolean {
-  if (!(target instanceof HTMLElement)) return false;
-  if (target.isContentEditable) return true;
-  if (target.tagName === "TEXTAREA" || target.tagName === "SELECT") return true;
-  if (target.tagName === "INPUT") return TEXT_INPUT_TYPES.has((target as HTMLInputElement).type);
-  return false;
-}
-
 function selectPreviewText(preview: HTMLElement): void {
   if (!preview.textContent?.trim()) return;
   const selection = window.getSelection();
@@ -682,10 +673,10 @@ function selectPreviewText(preview: HTMLElement): void {
 function onPageKeydown(e: KeyboardEvent) {
   if (!(e.ctrlKey || e.metaKey) || e.code !== "KeyA") return;
   if (e.altKey || e.shiftKey || e.repeat || e.isComposing) return;
-  const target = e.target instanceof Element ? e.target : null;
-  if (target?.closest('[role="dialog"][aria-modal="true"]')) return;
-  if (isEditableTarget(target)) return;
+  if (shortcutOverlayGuard(e) !== "run") return;
+  if (isTextEditingTarget(e.target)) return;
 
+  const target = e.target instanceof Element ? e.target : null;
   const preview = target?.closest<HTMLElement>("[data-note-preview]");
   if (preview) {
     e.preventDefault();

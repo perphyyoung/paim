@@ -1,5 +1,6 @@
 import { onActivated, onDeactivated, type Ref } from "vue";
 import { useRouter } from "vue-router";
+import { isTextEditingTarget, shortcutOverlayGuard } from "@/utils/overlay";
 
 /**
  * 主页快捷键统一注册（提示词/图像对称）：
@@ -19,12 +20,19 @@ export function useHomeShortcuts(opts: {
 
   function onSearchKeydown(e: KeyboardEvent) {
     if ((e.ctrlKey || e.metaKey) && e.code === "KeyF") {
+      if (shortcutOverlayGuard(e) !== "run") return;
       e.preventDefault();
       opts.searchInput.value?.focus();
     }
   }
 
   function onShortcutKeydown(e: KeyboardEvent) {
+    const pageShortcut =
+      e.key === "F5" ||
+      ((e.ctrlKey || e.metaKey) && ["KeyP", "KeyI", "KeyT", "KeyA"].includes(e.code));
+    if (!pageShortcut) return;
+    if (shortcutOverlayGuard(e) !== "run") return;
+
     if (e.key === "F5") {
       e.preventDefault();
       window.location.reload();
@@ -39,12 +47,7 @@ export function useHomeShortcuts(opts: {
         e.preventDefault();
         opts.tagFilter.value?.toggleFilter();
       } else if (e.code === "KeyA") {
-        const t = e.target as HTMLInputElement | null;
-        const tag = t?.tagName;
-        // 放行文本类 INPUT（原生 Ctrl+A 选中文本）、TEXTAREA、SELECT；
-        // checkbox / radio 的 INPUT 焦点不放行，让主页快捷键接管（复选框上原生 Ctrl+A 什么都不做）
-        if (tag === "TEXTAREA" || tag === "SELECT") return;
-        if (tag === "INPUT" && t?.type !== "checkbox" && t?.type !== "radio") return;
+        if (isTextEditingTarget(e.target)) return;
         e.preventDefault();
         opts.onSelectAll();
       }

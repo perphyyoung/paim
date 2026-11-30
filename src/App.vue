@@ -5,6 +5,7 @@ import { events } from "@/bindings";
 import { initFontFamily, initFontScale } from "@/utils/font";
 import { SETTINGS_CLOSED_EVENT } from "@/utils/crossPageCache";
 import { pendingImageDetailId } from "@/utils/pendingImageDetail";
+import { hasBlockingOverlay } from "@/utils/overlay";
 import SettingsView from "@/views/SettingsView.vue";
 import SimilaritySettingsView from "@/views/SimilaritySettingsView.vue";
 import HelpView from "@/views/HelpView.vue";
@@ -25,6 +26,7 @@ let unlistenGlobalShortcut: (() => void) | undefined;
 // 全屏查看器「在图像详情页打开」：统一由 App 切到图像页并交接 id
 let unlistenOpenImageDetail: (() => void) | undefined;
 function onHomeCardInfoKeydown(e: KeyboardEvent) {
+  if (hasBlockingOverlay()) return;
   if (e.altKey && !e.ctrlKey && !e.metaKey && e.code === "KeyI") {
     e.preventDefault();
     toggleHomeCardInfo();

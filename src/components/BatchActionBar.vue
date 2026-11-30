@@ -145,6 +145,7 @@ defineExpose({ closeTagDialog });
     <!-- 添加标签弹窗 -->
     <div
       v-if="tagDlgOpen"
+      data-shortcut-blocker
       class="fixed inset-0 flex items-center justify-center bg-black/40"
       :style="{ zIndex: ModalZ.batchBarDialog }"
     >

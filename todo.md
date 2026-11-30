@@ -39,8 +39,9 @@
 - 提示词引用渲染为含标题和正文的卡片，右上图标打开详情；图像 / 提示词卡片入口均为 hover 显示。
 - 笔记列表支持批量删除到回收站；确认后批量软删，当前笔记被删时清空详情，回收站可恢复。
 - 笔记主页 Ctrl+A 按焦点分发：非文本区域全选当前筛选结果，Markdown 预览内只选预览文本，文本输入框内保留原生全选。
+- 详情 / 设置 / 菜单等阻塞浮层打开时，主页快捷键暂停，不再全选后台卡片或笔记。
 - 文档已同步：README、通用语言、项目架构、CHANGE、docs/design、docs/开发经验、docs/lessons、docs/e2e测试、HelpView。
-- 测试：Rust `note_service` 与 schema 迁移单测；前端 `noteMarkdown` 纯逻辑；e2e 35 / 36 / 37 / 39 / 40 / 41 / 42 通过。
+- 测试：Rust `note_service` 与 schema 迁移单测；前端 `noteMarkdown` / `overlay` 纯逻辑；e2e 35 / 36 / 37 / 39 / 40 / 41 / 42 / 43 通过。
 
 ## 待完成
 

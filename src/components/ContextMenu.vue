@@ -21,6 +21,7 @@ const emit = defineEmits<{ (e: "close"): void }>();
     />
     <div
       v-if="open"
+      data-shortcut-blocker
       class="fixed min-w-40 rounded-lg border border-gray-700 bg-gray-800 py-1 shadow-lg"
       :style="{ left: `${x}px`, top: `${y}px`, zIndex: ModalZ.contextMenu }"
       @click.stop
