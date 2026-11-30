@@ -10,6 +10,7 @@ test("笔记左右对照预览与自动保存", async ({ page }) => {
   const editor = page.getByLabel("笔记内容", { exact: true });
   const preview = page.getByRole("region", { name: "Markdown 预览" });
   const titleInput = page.getByLabel("笔记标题", { exact: true });
+  await expect(titleInput).toBeFocused();
   const statusBar = page
     .getByRole("region", { name: "笔记详情", exact: true })
     .locator("footer")

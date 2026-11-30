@@ -179,6 +179,7 @@ const draftTitle = ref("");
 const draftContent = ref("");
 const titleTouched = ref(false);
 const textareaEl = ref<HTMLTextAreaElement | null>(null);
+const titleEl = ref<HTMLInputElement | null>(null);
 const detailEl = ref<HTMLElement | null>(null);
 
 interface ImageHeightPanelState {
@@ -407,6 +408,7 @@ async function startNewNow() {
   saveState.value = "idle";
   await nextTick();
   suppressAutoSave = false;
+  titleEl.value?.focus();
 }
 
 async function save() {
@@ -1113,6 +1115,7 @@ onUnmounted(() => {
           <header class="flex h-14 shrink-0 items-center gap-2 border-b border-gray-700 px-8">
             <input
               v-if="editing"
+              ref="titleEl"
               v-model="draftTitle"
               type="text"
               class="h-9 min-w-0 flex-1 rounded-lg border bg-gray-900/40 px-3 text-[length:calc(var(--fs-detail)*1.15)] font-medium text-gray-100 placeholder-gray-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"

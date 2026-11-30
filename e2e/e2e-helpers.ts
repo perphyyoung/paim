@@ -441,6 +441,7 @@ export async function createNoteViaUI(page: Page, title: string, content: string
   await page.getByRole("button", { name: "新建笔记", exact: true }).click();
   const titleInput = page.getByLabel("笔记标题", { exact: true });
   await expect(titleInput).toBeVisible();
+  await expect(titleInput).toBeFocused();
   await titleInput.fill(title);
   await page.getByLabel("笔记内容", { exact: true }).fill(content);
   await expect(
