@@ -47,8 +47,9 @@
 - `Ctrl/Cmd+P/I/N` 为应用内全局主页切换；可收起详情 / 设置等可导航浮层，确认框等未完成界面暂停并提示；离开笔记页前保存草稿。
 - 缩略图自愈只保留图像主页；提示词主页、选择界面与按需解析改为只读，缺图显示占位。
 - 笔记引用选择器图像 / 提示词页签明确最多展示前 100 条，底部显示“显示前 N 条”。
+- 插入引用后源码滚动到 caret 底部，Markdown 预览按新插入块底边对齐，图片加载后再校正。
 - 文档已同步：README、通用语言、项目架构、CHANGE、docs/design、docs/开发经验、docs/lessons、docs/e2e测试、HelpView。
-- 测试：Rust `note_service` 与 schema 迁移单测；前端 `noteMarkdown` / `overlay` 纯逻辑；e2e 35 / 36 / 37 / 39 / 40 / 41 / 42 / 43 / 44 通过。
+- 测试：Rust `note_service` 与 schema 迁移单测；前端 `noteMarkdown` / `overlay` 纯逻辑；e2e 35 / 36 / 37 / 39 / 40 / 41 / 42 / 43 / 44 / 45 / 46 通过。
 
 ## 待完成
 

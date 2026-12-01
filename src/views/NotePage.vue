@@ -535,6 +535,65 @@ async function openPicker() {
   pickerOpen.value = true;
 }
 
+function scrollTextareaToCaret(textarea: HTMLTextAreaElement, caret: number): void {
+  const line = draftContent.value.slice(0, caret).split("\n").length - 1;
+  const cssLineHeight = Number.parseFloat(getComputedStyle(textarea).lineHeight);
+  const lineHeight = Number.isFinite(cssLineHeight) ? cssLineHeight : 22;
+  textarea.scrollTop = Math.max(0, line * lineHeight + lineHeight + 16 - textarea.clientHeight);
+}
+
+function findInsertedCard(
+  preview: HTMLElement,
+  item: NotePickerItem,
+  caret: number,
+): HTMLElement | null {
+  const token = `[[paim:${item.kind}:${item.id}`;
+  let occurrence = 0;
+  let cursor = 0;
+  while (cursor < caret) {
+    const found = draftContent.value.indexOf(token, cursor);
+    if (found < 0 || found >= caret) break;
+    occurrence += 1;
+    cursor = found + token.length;
+  }
+
+  const selector =
+    item.kind === "image"
+      ? `[data-note-open-image="${item.id}"]`
+      : `[data-note-open-prompt="${item.id}"]`;
+  const buttons = preview.querySelectorAll<HTMLElement>(selector);
+  const index = Math.min(buttons.length - 1, Math.max(0, occurrence - 1));
+  return buttons[index]?.closest<HTMLElement>(".note-image-card, .note-prompt-card") ?? null;
+}
+
+function scrollPreviewToInsertedRef(picked: NotePickerItem[], caret: number): void {
+  const preview = detailEl.value?.querySelector<HTMLElement>("[data-note-preview]");
+  if (!preview || picked.length === 0) return;
+
+  const firstCard = findInsertedCard(preview, picked[0], caret);
+  const lastCard = findInsertedCard(preview, picked[picked.length - 1], caret);
+  if (!firstCard || !lastCard) return;
+
+  const alignToBottom = () => {
+    const previewRect = preview.getBoundingClientRect();
+    const lastRect = lastCard.getBoundingClientRect();
+    preview.scrollTop += lastRect.bottom - previewRect.bottom + 16;
+  };
+  alignToBottom();
+
+  const cards = Array.from(
+    preview.querySelectorAll<HTMLElement>(".note-image-card, .note-prompt-card"),
+  );
+  const start = cards.indexOf(firstCard);
+  const end = cards.indexOf(lastCard);
+  if (start < 0 || end < start) return;
+  for (const card of cards.slice(start, end + 1)) {
+    for (const img of card.querySelectorAll("img")) {
+      if (!img.complete) img.addEventListener("load", alignToBottom, { once: true });
+    }
+  }
+}
+
 async function onPickerConfirm(picked: NotePickerItem[]) {
   pickerOpen.value = false;
   if (picked.length === 0) return;
@@ -562,8 +621,15 @@ async function onPickerConfirm(picked: NotePickerItem[]) {
     setEditView(splitAvailable.value ? "split" : "edit");
   }
   await nextTick();
-  textareaEl.value?.focus();
-  textareaEl.value?.setSelectionRange(result.caret, result.caret);
+  requestAnimationFrame(() => {
+    const textarea = textareaEl.value;
+    if (textarea) {
+      textarea.focus();
+      textarea.setSelectionRange(result.caret, result.caret);
+      scrollTextareaToCaret(textarea, result.caret);
+    }
+    scrollPreviewToInsertedRef(picked, result.caret);
+  });
 }
 
 function onMissing(message: string) {
