@@ -56,7 +56,6 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             commands::prompt::get_prompt_thumbs,
             commands::prompt::get_prompt_first_image_ids,
             commands::prompt::get_trashed_prompt_thumbs,
-            commands::prompt::ensure_prompt_thumbnails,
             commands::prompt::get_prompt_related_images,
             commands::prompt::reorder_prompt_images,
             commands::prompt::set_prompt_first_image,

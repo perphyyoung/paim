@@ -175,7 +175,7 @@ async function loadImages(over?: { limit: number; minScore: number }) {
     if (mine !== imageSeq) return;
     const scoreById = new Map(hits.map((h) => [h.image_id, h.score ?? 0]));
     imageRows.value = cards.map((card) => ({ card, score: scoreById.get(card.id) ?? 0 }));
-    // 缩略图：与右栏同一套按 id 解析（含缺图自愈），不再另立「行内路径优先」的口径
+    // 缩略图：与右栏同一套按 id 只读解析，不再另立「行内路径优先」的口径
     imageThumbs.value = await resolveThumbUrls("image", ids);
     if (mine !== imageSeq) return;
   } catch (e) {
@@ -214,7 +214,7 @@ async function loadPrompts(over?: { limit: number; minScore: number }) {
     if (mine !== promptSeq) return;
     const scoreById = new Map(hits.map((h) => [h.prompt_id, h.score ?? 0]));
     promptRows.value = cards.map((card) => ({ card, score: scoreById.get(card.id) ?? 0 }));
-    // 缩略图：背景取自「关联首图」，由同一套按 id 解析 + 缺图自愈处理
+    // 缩略图：背景取自「关联首图」，由同一套按 id 只读解析处理
     promptThumbs.value = await resolveThumbUrls("prompt", ids);
     if (mine !== promptSeq) return;
   } catch (e) {

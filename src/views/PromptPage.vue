@@ -49,14 +49,8 @@ import CustomScrollBar from "@/components/CustomScrollBar.vue";
 import VirtualGrid from "@/components/VirtualGrid.vue";
 import TrashOverlay from "@/components/TrashOverlay.vue";
 import { useGridScrollSync, type GridScrollPayload } from "@/components/useGridScrollSync";
-import { useThumbnailSelfHeal } from "@/features/image/useThumbnailSelfHeal";
 import { invalidateImageSidePromptSnapshots } from "@/views/detailEntityInvalidation";
 import { invalidateAfterTagManager } from "@/views/tagInvalidation";
-import {
-  ensurePromptThumbnails,
-  type ThumbnailEnsureFixed,
-} from "@/features/prompt/api/thumbnails";
-import { applyThumbFix } from "@/utils/thumbFix";
 import { markPageStale } from "@/utils/crossPageCache";
 import { ensureTagCandidates, mergeTagNames, tagCandidates } from "@/features/tag/useTagCandidates";
 
@@ -176,23 +170,6 @@ const {
   restoreSaved,
 } = useGridScrollSync(() => total.value);
 
-// 懒自愈：可见窗口稳定后按提示词校验其卡片背景（背景取关联首图，后端据此解析到图像），
-// 修复项直接带回新路径，只需刷新这几张卡片
-const visibleIds = computed(() => {
-  const start = Math.max(0, scrollIndex.value);
-  const count = Math.max(1, gridPageSize.value);
-  // 未加载的块是占位项，跳过（等它加载完由下一轮窗口变化再校验）
-  return pageItems.value
-    .slice(start, start + count)
-    .filter((x): x is Prompt => !isPlaceholder(x))
-    .map((p) => p.id);
-});
-const { scheduleCheck: scheduleThumbCheck, resetChecked: resetThumbChecked } = useThumbnailSelfHeal(
-  visibleIds,
-  onThumbsFixed,
-  ensurePromptThumbnails,
-);
-
 /** 已加载（非占位）提示词的 id：缩略图按块取，只在这些 id 上构建映射 */
 function loadedPromptIds(): string[] {
   return pageItems.value.filter((x): x is Prompt => !isPlaceholder(x)).map((p) => p.id);
@@ -255,17 +232,10 @@ function syncThumbs() {
   void loadThumbsFor(ids);
 }
 
-// 自愈后：只把带回新路径的提示词并入映射（后端回相对路径；cache-buster 见 applyThumbFix）。
-function onThumbsFixed(fixed: ThumbnailEnsureFixed[]) {
-  if (!dataDir.value || fixed.length === 0) return;
-  thumbs.value = applyThumbFix(dataDir.value, thumbs.value, fixed);
-}
-
 function handleGridScroll(p: GridScrollPayload) {
   onGridScroll(p);
   // 按可见区间补齐所需块（内部含相邻块预取）
   ensureRange(scrollIndex.value, scrollIndex.value + Math.max(1, gridPageSize.value) - 1);
-  scheduleThumbCheck();
 }
 
 /** 详情内容已变（无载荷，不再原地换实体）：详情开着时不重拉（列表被遮挡，且重载会把整列清成占位），
@@ -345,14 +315,12 @@ watch(
   async () => {
     backToTop();
     await reloadBlocks();
-    scheduleThumbCheck();
   },
 );
 
-// 块加载 / 淘汰后同步缩略图映射，并检查新出现的可见项
+// 块加载 / 淘汰后同步缩略图映射
 watch(pageItems, () => {
   syncThumbs();
-  scheduleThumbCheck();
 });
 
 // 空态与 pm 对齐：搜索无结果 / 标签筛选无结果 / 暂无数据（附上手引导）三态
@@ -593,9 +561,6 @@ async function loadPrompts(options?: { keepContent?: boolean }) {
   thumbTried.clear();
   await reloadBlocks(options);
   await loadSpecialTagsCounts();
-  // 数据重载后重置已校验记忆并检查当前可见窗口
-  resetThumbChecked();
-  scheduleThumbCheck();
   log.info("[PromptPage] loadPrompts 结束", "total=", total.value);
 }
 /// 标签关系变化后统一刷新：筛选区（标签组 / 标签源 / 普通标签计数）+ 特殊标签命中数。

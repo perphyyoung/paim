@@ -66,12 +66,6 @@ export const commands = {
 	 *  纳入已软删的关联图像（回收站特殊语义：关系还在就显示，哪怕图像也在图像回收站里）。
 	 */
 	getTrashedPromptThumbs: (ids: string[]) => __TAURI_INVOKE<{ [key in string]: string }>("get_trashed_prompt_thumbs", { ids }),
-	/**
-	 *  提示词卡片背景懒自愈：可见窗口稳定后按提示词校验其关联图像的缩略图，缺图按需生成。
-	 *  返回与图像侧对称的 ThumbnailEnsureResult（fixed + missing）。
-	 *  三阶段：**短锁取规划 → 无锁生成 → 短锁回写**（生成期间不持锁，见 docs/lessons.md 第 28 节）。
-	 */
-	ensurePromptThumbnails: (ids: string[]) => __TAURI_INVOKE<ThumbnailEnsureResult>("ensure_prompt_thumbnails", { ids }),
 	/**  返回一个提示词关联的（未删除）图像列表（含缩略图与标签），供详情页网格展示。 */
 	getPromptRelatedImages: (id: string) => __TAURI_INVOKE<RelatedImage[]>("get_prompt_related_images", { id }),
 	/**  重排关联图像顺序（最大化视图拖拽排序）。 */

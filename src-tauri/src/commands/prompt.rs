@@ -6,7 +6,6 @@ use crate::domain::list_query::ListQuery;
 use crate::domain::prompt_merge;
 use crate::domain::prompt_service;
 use crate::domain::similarity_service;
-use crate::domain::thumbnail_service;
 use crate::infra::db::{self, BkDb};
 use crate::infra::error::AppError;
 
@@ -288,43 +287,6 @@ pub async fn get_trashed_prompt_thumbs(
 ) -> Result<std::collections::HashMap<String, String>, AppError> {
     db::blocking(&db, move |conn| {
         prompt_service::thumbs_for_trashed(conn, &ids).map_err(|e| AppError::Message(e.to_string()))
-    })
-    .await
-}
-
-/// 提示词卡片背景懒自愈：可见窗口稳定后按提示词校验其关联图像的缩略图，缺图按需生成。
-/// 返回与图像侧对称的 ThumbnailEnsureResult（fixed + missing）。
-/// 三阶段：**短锁取规划 → 无锁生成 → 短锁回写**（生成期间不持锁，见 docs/lessons.md 第 28 节）。
-#[tauri::command]
-#[specta::specta]
-pub async fn ensure_prompt_thumbnails(
-    app: tauri::AppHandle,
-    db: State<'_, BkDb>,
-    ids: Vec<String>,
-) -> Result<thumbnail_service::ThumbnailEnsureResult, AppError> {
-    let data_dir = crate::infra::db::data_dir(&app);
-    let thumbs_root = crate::infra::db::thumbnails_dir(&app);
-    let plan_ids = ids.clone();
-    let plan = db::blocking(&db, move |conn| {
-        prompt_service::thumb_plan(conn, &plan_ids).map_err(AppError::Message)
-    })
-    .await?;
-
-    let targets = plan.targets().to_vec();
-    let outcome = crate::infra::task::spawn_blocking("缩略图自愈", move || {
-        // 懒自愈只处理一屏项数：顺序执行，不抬内存峰值
-        Ok(thumbnail_service::build_missing(
-            &data_dir,
-            &thumbs_root,
-            &targets,
-            1,
-            |_, _, _| {},
-        ))
-    })
-    .await?;
-
-    db::blocking(&db, move |conn| {
-        prompt_service::thumb_apply(conn, &ids, plan, &outcome.fixed).map_err(AppError::Message)
     })
     .await
 }

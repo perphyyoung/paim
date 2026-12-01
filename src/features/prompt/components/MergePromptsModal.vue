@@ -126,7 +126,7 @@ watch(
   },
 );
 
-/// 取两条源提示词的首图缩略图（与相似搜索卡片同口径：按 id 解析 + 缺图懒自愈）。
+/// 取两条源提示词的首图缩略图（与相似搜索卡片同口径：按 id 只读解析）。
 async function loadThumbs(seq: number) {
   const map = await resolveThumbUrls("prompt", [props.aId, props.bId]);
   if (seq !== openSeq) return;

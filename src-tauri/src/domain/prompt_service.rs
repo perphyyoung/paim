@@ -5,11 +5,10 @@
 use crate::domain::list_query::{self, ListQuery};
 use crate::domain::similarity_service;
 use crate::domain::tag_manager::{tags_by_owner, TagDomain};
-use crate::domain::thumbnail_service::{self, ThumbnailEnsureFixed};
 use crate::infra::error::AppError;
 use rusqlite::types::Value;
 use rusqlite::{Connection, OptionalExtension, Result};
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 
 use serde::Serialize;
 
@@ -719,136 +718,7 @@ pub fn first_image_ids(conn: &Connection, ids: &[String]) -> Result<HashMap<Stri
     Ok(map)
 }
 
-/// 提示词卡片背景懒自愈的**规划数据**（短锁阶段产出）：
-/// 写回所需的 before 快照 + 待校验的关联图像目标 + 「本应有背景」的提示词集合。
-pub struct PromptThumbPlan {
-    before: HashMap<String, String>,
-    targets: Vec<thumbnail_service::ThumbTarget>,
-    linked: HashSet<String>,
-}
-
-impl PromptThumbPlan {
-    /// 待校验 / 生成的图像目标（交给无锁阶段，见 [`thumbnail_service::build_missing`]）。
-    pub fn targets(&self) -> &[thumbnail_service::ThumbTarget] {
-        &self.targets
-    }
-}
-
-/// 懒自愈第一步（**短锁阶段**）：按提示词展开关联的未删除图像，取出校验目标与 before 快照。
-/// 生成（解码 + 编码）与回写在无锁 / 后续短锁阶段完成，本函数只查库。
-pub fn thumb_plan(
-    conn: &Connection,
-    ids: &[String],
-) -> std::result::Result<PromptThumbPlan, String> {
-    let before = thumbs_for(conn, ids).map_err(|e| e.to_string())?;
-    let image_ids = related_image_ids_for_prompts(conn, ids).map_err(|e| e.to_string())?;
-    let (targets, unknown) = thumbnail_service::targets_by_ids(conn, &image_ids)?;
-    if !unknown.is_empty() {
-        crate::log_warn!("缩略图自愈：{} 条关联图像记录已不存在", unknown.len());
-    }
-    let linked = linked_undeleted_prompt_ids(conn, ids).map_err(|e| e.to_string())?;
-    Ok(PromptThumbPlan {
-        before,
-        targets,
-        linked,
-    })
-}
-
-/// 懒自愈第三步（**短锁阶段**）：回写关联图像的缩略图路径，再算提示词侧结果。
-/// 返回与图像侧对称的 `ThumbnailEnsureResult`。
-/// `missing` 为「关联了未删除图像（本应有缩略图）但最终取不到」的提示词；
-/// 未关联任何图像的裸提示词不算缺失（卡片本就不需要背景图），不列入 missing。
-pub fn thumb_apply(
-    conn: &Connection,
-    ids: &[String],
-    plan: PromptThumbPlan,
-    fixed: &[ThumbnailEnsureFixed],
-) -> std::result::Result<thumbnail_service::ThumbnailEnsureResult, String> {
-    thumbnail_service::write_paths(conn, fixed)?;
-    let after = thumbs_for(conn, ids).map_err(|e| e.to_string())?;
-
-    // 1. DB 路径发生变化的提示词（首次补齐 / 首图换了一张）
-    let mut changed: Vec<ThumbnailEnsureFixed> = after
-        .iter()
-        .filter(|(pid, path)| plan.before.get(*pid) != Some(path))
-        .map(|(id, thumbnail_path)| ThumbnailEnsureFixed {
-            id: id.clone(),
-            thumbnail_path: thumbnail_path.clone(),
-        })
-        .collect();
-
-    // 2. 关联图像的缩略图文件被重建过的提示词（路径未变但磁盘文件重生成，before/after 比较捕获不到）
-    let rebuilt_image_ids: Vec<String> = fixed.iter().map(|f| f.id.clone()).collect();
-    if !rebuilt_image_ids.is_empty() {
-        let rebuilt_prompt_ids =
-            prompt_ids_by_image_ids(conn, &rebuilt_image_ids).map_err(|e| e.to_string())?;
-        let existing_ids: HashSet<String> = changed.iter().map(|f| f.id.clone()).collect();
-        for pid in &rebuilt_prompt_ids {
-            if existing_ids.contains(pid) {
-                continue;
-            }
-            if let Some(path) = after.get(pid) {
-                changed.push(ThumbnailEnsureFixed {
-                    id: pid.clone(),
-                    thumbnail_path: path.clone(),
-                });
-            }
-        }
-    }
-
-    // missing: 传入的提示词中，「关联了未删除图像（本应有缩略图）但 after 里取不到」的。
-    let existing_pids: HashSet<&String> = after.keys().collect();
-    let missing: Vec<String> = ids
-        .iter()
-        .filter(|pid| plan.linked.contains(*pid) && !existing_pids.contains(pid))
-        .cloned()
-        .collect();
-
-    Ok(thumbnail_service::ThumbnailEnsureResult {
-        fixed: changed,
-        missing,
-    })
-}
-
-/// 传入的提示词中，关联了至少一个未删除图像的提示词 id 集合（缩略图可能的来源）。
-fn linked_undeleted_prompt_ids(
-    conn: &Connection,
-    prompt_ids: &[String],
-) -> Result<HashSet<String>> {
-    if prompt_ids.is_empty() {
-        return Ok(HashSet::new());
-    }
-    let placeholders = vec!["?"; prompt_ids.len()].join(",");
-    let sql = format!(
-        "SELECT DISTINCT pir.prompt_id
-         FROM prompt_image_relations pir
-         JOIN images img ON img.id = pir.image_id
-         WHERE pir.prompt_id IN ({placeholders}) AND img.is_deleted = 0"
-    );
-    let mut stmt = conn.prepare(&sql)?;
-    let rows = stmt.query_map(rusqlite::params_from_iter(prompt_ids.iter()), |r| r.get(0))?;
-    rows.collect::<Result<Vec<String>>>()
-        .map(|v| v.into_iter().collect())
-}
-
-/// 根据图像 id 列表反查关联的（未删除）提示词 id 列表。
-fn prompt_ids_by_image_ids(conn: &Connection, image_ids: &[String]) -> Result<Vec<String>> {
-    if image_ids.is_empty() {
-        return Ok(Vec::new());
-    }
-    let placeholders = vec!["?"; image_ids.len()].join(",");
-    let sql = format!(
-        "SELECT DISTINCT pir.prompt_id
-         FROM prompt_image_relations pir
-         JOIN prompts p ON p.id = pir.prompt_id
-         WHERE pir.image_id IN ({placeholders}) AND p.is_deleted = 0"
-    );
-    let mut stmt = conn.prepare(&sql)?;
-    let rows = stmt.query_map(rusqlite::params_from_iter(image_ids.iter()), |r| r.get(0))?;
-    rows.collect()
-}
-
-/// 这些提示词（复数）关联的全部（未删除）图像 id（去重），供缩略图自愈。
+/// 这些提示词（复数）关联的全部（未删除）图像 id（去重）。
 fn related_image_ids_for_prompts(conn: &Connection, prompt_ids: &[String]) -> Result<Vec<String>> {
     if prompt_ids.is_empty() {
         return Ok(Vec::new());
