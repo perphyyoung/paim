@@ -4,21 +4,16 @@
  * 1. 标签筛选：可搜索下拉、选中回显、面板内滚轮不关闭、Esc 关闭；
  * 2. 相似度排序：可控向量下的分数/顺序、阈值 0.5、启用时筛选禁用、再点回默认；
  * 3. 缩略图缓存未命中回退：相似度结果里不在默认列表的卡片也要显示；
- * 4. 缩略图文件丢失自愈：删文件后打开界面会重建并真实加载；
- * 5. 嵌套提示词详情：选择界面必须开在嵌套层之上；
- * 6. 已关联排除：当前提示词已关联的图像不参与候选，底部说明排除数；
- * 7. 底部按钮：固定右对齐，文案变长不跳变；
- * 8. 匹配数不为负；筛选/相似度切换清空选中。
+ * 4. 嵌套提示词详情：选择界面必须开在嵌套层之上；
+ * 5. 已关联排除：当前提示词已关联的图像不参与候选，底部说明排除数；
+ * 6. 底部按钮：固定右对齐，文案变长不跳变；
+ * 7. 匹配数不为负；筛选/相似度切换清空选中。
  */
-import fs from "node:fs";
-import path from "node:path";
 import { expect } from "@playwright/test";
 import {
   addItemTag,
   createPromptViaDialog,
-  deleteImageThumbnail,
   findPromptIdByContent,
-  getImagePaths,
   gotoPromptsPage,
   invokeCommand,
   openImageDetail,
@@ -29,7 +24,6 @@ import {
   test,
   uploadImageWithPrompt,
 } from "./e2e-helpers";
-import { e2eLog } from "./e2e-logger";
 
 test("图像选择界面：标签筛选可搜索、选中后回显，Esc 关闭", async ({ page, app }) => {
   const tag = `tag-search-${Date.now()}`;
@@ -203,38 +197,6 @@ test("图像选择界面：相似度结果中的卡片走缓存未命中回退�
     .getByRole("img")
     .evaluateAll((els) => els.map((el) => (el as HTMLImageElement).naturalWidth));
   expect(Math.min(...widths), "结果里的缩略图都应真实加载").toBeGreaterThan(0);
-});
-
-test("图像选择界面：缩略图文件被删后应自愈并显示", async ({ page, app }) => {
-  const a = await uploadImageWithPrompt(page, `e2e picker 自愈 ${Date.now()}`, app.mockImagePath);
-  const paths = await getImagePaths(page, a.imageId);
-  expect(paths?.thumbnail_path, "导入后应有缩略图路径").toBeTruthy();
-  const thumbFull = path.join(app.dataDir, paths!.thumbnail_path);
-  expect(fs.existsSync(thumbFull), "缩略图文件应存在").toBe(true);
-
-  await deleteImageThumbnail(page, a.imageId);
-  e2eLog.info("[step] 已删除缩略图文件");
-
-  await gotoPromptsPage(page);
-  const content = `e2e picker 自愈详情 ${Date.now()}`;
-  await createPromptViaDialog(page, content);
-  const detail = await openPromptDetail(page, content);
-  await detail.getByRole("button", { name: "从图像选择界面导入", exact: true }).click();
-  const picker = page.getByRole("dialog", { name: "图像选择界面" });
-  await expect(picker).toBeVisible();
-
-  const deadline = Date.now() + 6000;
-  while (!fs.existsSync(thumbFull) && Date.now() < deadline) {
-    await page.waitForTimeout(250);
-  }
-  expect(fs.existsSync(thumbFull), "缩略图应被 SelfHeal 重建到磁盘").toBe(true);
-
-  await expect(picker.getByText("无缩略图")).toHaveCount(0);
-  await page.waitForTimeout(800);
-  const widths = await picker
-    .getByRole("img")
-    .evaluateAll((els) => els.map((el) => (el as HTMLImageElement).naturalWidth));
-  expect(Math.min(...widths), "重建后缩略图应真实加载").toBeGreaterThan(0);
 });
 
 test("嵌套提示词详情：图像选择界面应开在嵌套层之上", async ({ page, app }) => {

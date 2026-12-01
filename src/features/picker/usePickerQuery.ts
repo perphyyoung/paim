@@ -14,11 +14,20 @@ export function usePickerQuery(opts: {
 
   let reloadTimer: ReturnType<typeof setTimeout> | undefined;
 
-  watch([keyword, tag, sortBy, desc], () => {
-    opts.onFilterChange?.();
+  function cancel(): void {
     if (reloadTimer) clearTimeout(reloadTimer);
-    reloadTimer = setTimeout(() => opts.onChange(), 300);
-  });
+    reloadTimer = undefined;
+  }
 
-  return { keyword, tag, sortBy, desc, tags };
+  watch(
+    [keyword, tag, sortBy, desc],
+    () => {
+      opts.onFilterChange?.();
+      cancel();
+      reloadTimer = setTimeout(() => opts.onChange(), 300);
+    },
+    { flush: "sync" },
+  );
+
+  return { keyword, tag, sortBy, desc, tags, cancel };
 }

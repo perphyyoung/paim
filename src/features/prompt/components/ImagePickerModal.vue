@@ -9,8 +9,6 @@ import { ModalZ } from "@/utils/modalZ";
 import { useToast } from "@/components/useToast";
 import ScoreBadge from "@/features/similarity/ScoreBadge.vue";
 import type { ResultRow } from "@/features/similarity/rows";
-import { useThumbnailSelfHeal } from "@/features/image/useThumbnailSelfHeal";
-import { applyThumbFix } from "@/utils/thumbFix";
 import EntityPickerModal from "@/features/picker/EntityPickerModal.vue";
 import { usePickerQuery } from "@/features/picker/usePickerQuery";
 import type { PickerSortOption, PickerTab, PickerView } from "@/features/picker/types";
@@ -116,12 +114,6 @@ const displayImages = computed(() =>
   pickerSort.value === "default" ? sortedImages.value : similarityRows.value.map((r) => r.card),
 );
 
-/// 缩略图懒自愈：缺缩略图的卡片（含相似度结果）按可见项批量校验并回填
-const pickerVisibleIds = computed(() => displayImages.value.map((img) => img.id));
-const { scheduleCheck: scheduleThumbCheck } = useThumbnailSelfHeal(pickerVisibleIds, (fixed) => {
-  thumbs.value = applyThumbFix(dataDir.value, thumbs.value, fixed);
-});
-
 async function loadSortAvailability() {
   try {
     sortAvailability.value = await commands.getPickerSortAvailability(props.promptId);
@@ -146,7 +138,6 @@ async function togglePickerSort(mode: "prompt" | "firstImage") {
   const cached = sortCache.get(key);
   if (cached) {
     similarityRows.value = cached;
-    scheduleThumbCheck();
     return;
   }
   sortLoading.value = true;
@@ -160,7 +151,6 @@ async function togglePickerSort(mode: "prompt" | "firstImage") {
     const mapped = res.items.map((r) => ({ card: r.image, score: r.similarity ?? 0 }));
     sortCache.set(key, mapped);
     similarityRows.value = mapped;
-    scheduleThumbCheck();
   } catch (e) {
     pickerSort.value = "default";
     similarityRows.value = [];
@@ -197,7 +187,7 @@ const emptyText = computed(() =>
     : "没有找到图像",
 );
 
-/// 缩略图 URL：优先前端映射（自愈回写 / cache-buster），未命中回退到行内 path
+/// 缩略图 URL：优先默认列表映射，相似度结果未命中时回退到行内 path
 function thumbUrl(img: ImageCard): string {
   return (
     thumbs.value[img.id] ??
@@ -247,7 +237,6 @@ async function loadImages() {
       if (img.thumbnail_path) map[img.id] = relativePathToAssetUrl(dir, img.thumbnail_path);
     }
     thumbs.value = map;
-    scheduleThumbCheck();
   } catch {
     images.value = [];
   } finally {

@@ -32,6 +32,8 @@ export const ModalZ = {
   mergePromptsModal: 120,
   /** 笔记引用选择器（与合并弹窗同档，场景互斥） */
   noteReferencePicker: 120,
+  /** 笔记引用选择器内 SearchableSelect 面板（须高于选择器本体，低于设置面板） */
+  noteReferencePickerChild: 121,
   /** 标签自动完成下拉 TagAutocompleteInput（须高于合并弹窗、低于 Toast） */
   tagAutocomplete: 125,
   /** 设置类面板 PanelShell（通用设置 / 相似度设置 / 帮助） */

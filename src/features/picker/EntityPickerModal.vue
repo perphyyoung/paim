@@ -28,11 +28,13 @@ const props = withDefaults(
     filterDisabled?: boolean;
     confirmDisabled?: boolean;
     zIndex?: number;
+    filterPanelZIndex?: number;
   }>(),
   {
     filterDisabled: false,
     confirmDisabled: false,
     zIndex: ModalZ.baseModal,
+    filterPanelZIndex: undefined,
   },
 );
 
@@ -98,6 +100,7 @@ const active = () => props.tabs.find((tab) => tab.key === props.activeTab) ?? pr
               class="min-w-0 flex-1"
               :model-value="tag"
               :options="tags"
+              :z-index="filterPanelZIndex"
               placeholder="所有标签"
               empty-text="没有匹配的标签"
               @update:model-value="emit('update:tag', $event)"

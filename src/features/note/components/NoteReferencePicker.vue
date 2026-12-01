@@ -71,10 +71,15 @@ const TABS: PickerTab[] = [
 
 let imageSeq = 0;
 let promptSeq = 0;
+let switchingTab = false;
 
 const query = usePickerQuery({
-  onChange: () => reloadActive(),
+  onChange: () => {
+    if (switchingTab) return;
+    reloadActive();
+  },
   onFilterChange: () => {
+    if (switchingTab) return;
     selected.value = new Map();
   },
 });
@@ -181,10 +186,21 @@ function reloadActive() {
 }
 
 function switchTab(next: "image" | "prompt") {
+  if (next === tab.value) return;
+  switchingTab = true;
+  query.cancel();
+
+  query.keyword.value = "";
+  query.tag.value = "";
+  query.sortBy.value = "updatedAt";
+  query.desc.value = true;
+  query.tags.value = [];
   tab.value = next;
+  query.cancel();
+
+  switchingTab = false;
   void loadTags();
-  if (next === "image" && imageItems.value.length === 0) void loadImages(true);
-  if (next === "prompt" && promptItems.value.length === 0) void loadPrompts(true);
+  void (next === "image" ? loadImages(true) : loadPrompts(true));
 }
 
 const views = computed<PickerView[]>(() => {
@@ -317,6 +333,7 @@ watch(
     :sort-by="query.sortBy.value"
     :desc="query.desc.value"
     :z-index="z"
+    :filter-panel-z-index="ModalZ.noteReferencePickerChild"
     @close="close"
     @confirm="confirm"
     @toggle="toggle"

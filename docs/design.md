@@ -220,8 +220,8 @@ showToast(message, type?, duration?); // type 默认 "info"；duration 缺省按
 > `Ctrl+P/I/N` 是主页导航例外：导航键始终阻止浏览器打印 / 新窗口；可导航收起浮层（详情 / 设置 / 统计 / 帮助，根节点带 `data-navigation-dismiss`）不阻塞切页，App 级浮层由 `closeAppOverlays()` 收起，页面详情由 `onDeactivated` 调 `closeDetail()` / `nested.closeAll()`。确认框、选择器、表单等未标记浮层仍暂停导航，并以 `warning` toast 提示「请先完成或关闭当前弹窗」；同一提示 1 秒内不重复堆叠。
 >
 > 各层对应的常量键：50 `baseModal`｜60 `contextMenuMask` / `inlineDialog`（同档互斥）｜70 `contextMenu`｜
-> 90 `tagDragGhost`｜100 `batchActionBar`｜110 `batchBarDialog` / `statsModal`（同档互斥）｜120 `mergePromptsModal`｜
-> 125 `tagAutocomplete`｜128 `panelShell`｜129 `panelShellChild`｜130 `hoverImagePreview` / `toast`；
+> 90 `tagDragGhost`｜100 `batchActionBar`｜110 `batchBarDialog` / `statsModal`（同档互斥）｜120 `mergePromptsModal` / `noteReferencePicker`｜
+> 121 `noteReferencePickerChild`｜125 `tagAutocomplete`｜128 `panelShell`｜129 `panelShellChild`｜130 `hoverImagePreview` / `toast`；
 > 覆盖层栈用 `overlayStackZ(栈内位置)`。
 
 ### 全局弹层（fixed / Teleport to body，从低到高）
@@ -236,7 +236,8 @@ showToast(message, type?, duration?); // type 默认 "info"；duration 缺省按
 | 90  | 标签拖拽跟随浮层      | TagManagerModal                                                                                                              | 纯展示，pointer-events-none                                  |
 | 100 | 批量操作工具条        | BatchActionBar                                                                                                               | 悬浮工具条，不挡操作                                         |
 | 110 | 确认弹窗 / 统计弹窗   | BatchActionBar 内确认 / StatsModal                                                                                           | 最高业务确认层                                               |
-| 120 | 合并提示词弹窗        | MergePromptsModal                                                                                                            | 顶层模态（从相似结果页打开）                                 |
+| 120 | 合并提示词弹窗 / 笔记引用选择器 | MergePromptsModal / NoteReferencePicker                                                                            | 顶层模态（从相似结果页 / 笔记详情打开）                      |
+| 121 | 笔记引用选择器内下拉  | NoteReferencePicker 内 SearchableSelect                                                                                     | Teleport + fixed，须高于 z-120 选择器本体，低于设置面板      |
 | 125 | 标签自动完成下拉      | TagAutocompleteInput（图像/提示词详情、BatchActionBar）                                                                      | Teleport + fixed 定位，须高于 z-120 顶层模态，低于 Toast     |
 | 128 | 设置类面板（遮罩 + 面板） | PanelShell（通用设置 / 相似度设置 / 帮助）                                                                                   | 系统级热键可在应用失焦时打开，故须高于全部业务界面（51+ 覆盖层栈、110/120 模态、125 下拉），低于 Toast |
 | 129 | 面板内子窗口          | ConfirmDialog / FontSelect（遮罩 + 菜单）/ BackupImportModal / BackupExportModal / ThumbnailRebuildModal / IntegrityCheckModal | 均 `Teleport to body`，故必须高于面板 z-128，否则会被面板自己盖住；同档内靠 DOM 顺序定先后（遮罩在前、本体在后） |
@@ -372,7 +373,7 @@ showToast(message, type?, duration?); // type 默认 "info"；duration 缺省按
 - 笔记主页用页面级 `Ctrl/Cmd+A` 按焦点分发：文本输入框 / `contenteditable` 保留原生全选；Markdown 预览（`data-note-preview`、`tabindex="0"`）只选中预览文本；其他区域选中当前筛选结果并打开批量操作栏。初始焦点在 body 或侧栏链接时也能全选，不依赖列表先获得焦点。重复按保持“全选”而不是反选。
 - 右侧 header 固定 `h-14 px-8`：标题输入在左，工具栏在右；工具栏顺序为视图组 / 添加引用 / 收藏 / 删除，不随查看 / 编辑切换布局。
 - 引用选择器的提示词页签使用两列卡片网格；每卡左侧显示 64×64 首图缩略图，右侧显示标题与两行正文摘要。首图来自 `get_prompt_thumbs`，无关联图像或缩略图缺失时显示灰色占位；图像页签仍保持缩略图网格。
-- 提示词详情的「图像选择界面」与笔记「添加引用」共用 `EntityPickerModal` 外壳和 `usePickerQuery` 查询状态；外壳只管弹窗、筛选栏、布局、选中态和底部操作，数据加载 / 相似度排序 / 关联写库 / 插入 Markdown 由各调用方保留。图像页签复用标签筛选、排序、缩略图自愈和筛选变更清空选择；提示词页签使用同一查询接口，后续可直接扩展更多筛选。
+- 提示词详情的「图像选择界面」与笔记「添加引用」共用 `EntityPickerModal` 外壳和 `usePickerQuery` 查询状态；外壳只管弹窗、筛选栏、布局、选中态和底部操作，数据加载 / 相似度排序 / 关联写库 / 插入 Markdown 由各调用方保留。图像页签复用标签筛选、排序和筛选变更清空选择；缩略图自愈仅保留在两个主页，不在选择界面触发。切换页签时清空搜索 / 标签 / 排序，避免图像筛选条件带入提示词页签。
 - 正文区占满操作栏与状态栏之间的可用宽高，语义名为「正文区」；四周不留外层空白，文字内容只保留统一 `p-4` 内边距，不设最大宽度。
 - 三种视图：
   - 源码：textarea 直接填满正文区。
