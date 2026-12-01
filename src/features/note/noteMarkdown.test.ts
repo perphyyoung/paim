@@ -9,6 +9,7 @@ import {
   IMAGE_HEIGHT,
   insertAtCursor,
   insertNoteRefBlockAtCursor,
+  matchMalformedNoteRef,
   noteDisplayTitle,
   reorderNoteRefs,
   setImageGroupHeight,
@@ -152,6 +153,29 @@ describe("insertNoteRefBlockAtCursor", () => {
     expect(insertNoteRefBlockAtCursor("前\n\n旧引用\n\n后", block, 3, 7).text).toBe(
       `前\n\n${block}\n\n后`,
     );
+  });
+});
+
+describe("matchMalformedNoteRef", () => {
+  it("收编缺一个中括号的引用", () => {
+    expect(matchMalformedNoteRef("A [[paim:image:i1] B", 2)).toBe("[[paim:image:i1]");
+  });
+
+  it("收编错误 kind / 非法 id / 非法高度", () => {
+    expect(matchMalformedNoteRef("[[paim:bad:i1]]", 0)).toBe("[[paim:bad:i1]]");
+    expect(matchMalformedNoteRef("[[paim:image:i-1]]", 0)).toBe("[[paim:image:i-1]]");
+    expect(matchMalformedNoteRef("[[paim:image:i1?h=x]]", 0)).toBe("[[paim:image:i1?h=x]]");
+  });
+
+  it("坏引用后接合法引用时不误判", () => {
+    expect(matchMalformedNoteRef("[[paim:image:bad] [[paim:image:good]]", 0)).toBe(
+      "[[paim:image:bad]",
+    );
+  });
+
+  it("合法引用与非 paim 前缀不收编", () => {
+    expect(matchMalformedNoteRef("[[paim:image:i1]]", 0)).toBeNull();
+    expect(matchMalformedNoteRef("[[other:x]]", 0)).toBeNull();
   });
 });
 

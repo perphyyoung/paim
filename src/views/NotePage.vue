@@ -37,6 +37,7 @@ import { useToast } from "@/components/useToast";
 import { isTextEditingTarget, shortcutOverlayGuard } from "@/utils/overlay";
 import NoteMarkdownView from "@/features/note/components/NoteMarkdownView.vue";
 import NoteReferencePicker from "@/features/note/components/NoteReferencePicker.vue";
+import { buildNoteSourceHtml } from "@/features/note/noteSourceHighlight";
 import { useNoteHistory, type NoteHistorySnapshot } from "@/features/note/useNoteHistory";
 import {
   buildNoteRefBlock,
@@ -184,6 +185,31 @@ const titleTouched = ref(false);
 const textareaEl = ref<HTMLTextAreaElement | null>(null);
 const titleEl = ref<HTMLInputElement | null>(null);
 const detailEl = ref<HTMLElement | null>(null);
+const sourceHtml = computed(() => buildNoteSourceHtml(draftContent.value));
+
+function syncSourceHighlight(textarea: HTMLTextAreaElement): void {
+  const highlight = textarea.parentElement?.querySelector<HTMLElement>(
+    "[data-note-source-highlight]",
+  );
+  if (!highlight) return;
+  highlight.scrollTop = textarea.scrollTop;
+  highlight.scrollLeft = textarea.scrollLeft;
+}
+
+function onSourceScroll(event: Event): void {
+  syncSourceHighlight(event.currentTarget as HTMLTextAreaElement);
+}
+
+function syncAllSourceHighlights(): void {
+  document
+    .querySelectorAll<HTMLTextAreaElement>("[data-note-source-input]")
+    .forEach(syncSourceHighlight);
+}
+
+watch(draftContent, async () => {
+  await nextTick();
+  syncAllSourceHighlights();
+});
 
 const noteHistory = useNoteHistory(10);
 let suppressHistory = false;
@@ -1464,13 +1490,23 @@ onUnmounted(() => {
 
             <template v-else-if="editing">
               <div v-if="editView === 'split'" class="grid h-full min-h-0 grid-cols-2">
-                <textarea
-                  ref="textareaEl"
-                  v-model="draftContent"
-                  class="note-scroll h-full min-h-0 min-w-0 w-full resize-none border-0 bg-transparent p-4 text-[length:var(--fs-13)] leading-[1.75] text-gray-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-500"
-                  placeholder="Markdown 正文；用「添加引用」插入图像 / 提示词"
-                  aria-label="笔记内容"
-                ></textarea>
+                <div class="note-source-wrap h-full min-h-0 min-w-0 w-full">
+                  <pre
+                    data-note-source-highlight
+                    class="note-source-highlight"
+                    aria-hidden="true"
+                    v-html="sourceHtml"
+                  ></pre>
+                  <textarea
+                    ref="textareaEl"
+                    v-model="draftContent"
+                    data-note-source-input
+                    class="note-source-input note-scroll focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-500"
+                    placeholder="Markdown 正文；用「添加引用」插入图像 / 提示词"
+                    aria-label="笔记内容"
+                    @scroll="onSourceScroll"
+                  ></textarea>
+                </div>
                 <div
                   role="region"
                   aria-label="Markdown 预览"
@@ -1495,14 +1531,23 @@ onUnmounted(() => {
                 </div>
               </div>
 
-              <textarea
-                v-else-if="editView === 'edit'"
-                ref="textareaEl"
-                v-model="draftContent"
-                class="note-scroll h-full min-h-0 w-full resize-none border-0 bg-transparent p-4 text-[length:var(--fs-13)] leading-[1.75] text-gray-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-500"
-                placeholder="Markdown 正文；用「添加引用」插入图像 / 提示词"
-                aria-label="笔记内容"
-              ></textarea>
+              <div v-else-if="editView === 'edit'" class="note-source-wrap h-full min-h-0 w-full">
+                <pre
+                  data-note-source-highlight
+                  class="note-source-highlight"
+                  aria-hidden="true"
+                  v-html="sourceHtml"
+                ></pre>
+                <textarea
+                  ref="textareaEl"
+                  v-model="draftContent"
+                  data-note-source-input
+                  class="note-source-input note-scroll focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-500"
+                  placeholder="Markdown 正文；用「添加引用」插入图像 / 提示词"
+                  aria-label="笔记内容"
+                  @scroll="onSourceScroll"
+                ></textarea>
+              </div>
 
               <div
                 v-else
@@ -1721,6 +1766,85 @@ onUnmounted(() => {
   scrollbar-color: #4b5563 #1f2937;
   scrollbar-gutter: stable;
   overscroll-behavior: contain;
+}
+
+.note-source-wrap {
+  position: relative;
+  overflow: hidden;
+}
+
+.note-source-highlight,
+.note-source-input {
+  position: absolute;
+  inset: 0;
+  box-sizing: border-box;
+  margin: 0;
+  border: 0;
+  padding: 1rem;
+  font-family: inherit;
+  font-size: var(--fs-13);
+  font-weight: 400;
+  line-height: 1.75;
+  letter-spacing: normal;
+  tab-size: 4;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  word-break: normal;
+  scrollbar-width: thin;
+  scrollbar-color: #4b5563 #1f2937;
+  scrollbar-gutter: stable;
+  overscroll-behavior: contain;
+}
+
+.note-source-highlight {
+  z-index: 0;
+  overflow: auto;
+  color: #e5e7eb;
+  background: transparent;
+  pointer-events: none;
+  scrollbar-color: transparent transparent;
+}
+
+.note-source-input {
+  z-index: 1;
+  inline-size: 100%;
+  block-size: 100%;
+  overflow: auto;
+  resize: none;
+  color: transparent;
+  caret-color: #e5e7eb;
+  background: transparent;
+}
+
+.note-source-input::placeholder {
+  color: #6b7280;
+}
+
+.note-source-input::selection {
+  color: transparent;
+  background: rgb(59 130 246 / 0.35);
+}
+
+.note-source-wrap :deep(.note-source-ref) {
+  border-radius: 4px;
+}
+
+.note-source-wrap :deep(.note-source-ref-image) {
+  color: #93c5fd;
+  background: rgb(59 130 246 / 0.16);
+}
+
+.note-source-wrap :deep(.note-source-ref-prompt) {
+  color: #c4b5fd;
+  background: rgb(168 85 247 / 0.16);
+}
+
+.note-source-wrap :deep(.note-source-ref-invalid) {
+  color: #fca5a5;
+  background: rgb(239 68 68 / 0.16);
+  text-decoration: underline wavy #f87171;
+  text-decoration-skip-ink: none;
+  text-underline-offset: 3px;
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -10,7 +10,17 @@
 export const IMAGE_HEIGHT = { min: 120, max: 720, step: 20, default: 420 } as const;
 
 const REF_PATTERN = /\[\[paim:(image|prompt):([A-Za-z0-9_]+)(?:\?h=(\d+))?\]\]/g;
+export const NOTE_REF_AT_RE = /^\[\[paim:(image|prompt):([A-Za-z0-9_]+)(?:\?h=(\d+))?\]\]/;
 const IMAGE_REF_PATTERN = /\[\[paim:image:([A-Za-z0-9_]+)(?:\?h=(\d+))?\]\]/g;
+const MALFORMED_REF_RE = /^\[\[paim:[^\n\]]*(?:\]\]?)?/;
+
+/** 当前位置合法引用返回 null；否则收编局部坏片段，避免后面的合法引用干扰判断。 */
+export function matchMalformedNoteRef(content: string, start: number): string | null {
+  if (!content.startsWith("[[paim:", start)) return null;
+  const rest = content.slice(start);
+  if (NOTE_REF_AT_RE.test(rest)) return null;
+  return rest.match(MALFORMED_REF_RE)?.[0] ?? null;
+}
 
 export interface NoteRefs {
   imageIds: string[];

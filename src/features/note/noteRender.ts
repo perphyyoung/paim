@@ -8,7 +8,12 @@
  */
 import DOMPurify from "dompurify";
 import MarkdownIt, { type Token } from "markdown-it";
-import { clampImageHeight, getImageOccurrences } from "./noteMarkdown";
+import {
+  clampImageHeight,
+  getImageOccurrences,
+  matchMalformedNoteRef,
+  NOTE_REF_AT_RE,
+} from "./noteMarkdown";
 
 export interface NoteImageRenderRef {
   id: string;
@@ -92,15 +97,21 @@ function resizeImageButton(
   return `<button type="button" class="note-ref-open note-image-height" data-note-resize-image="${escapeHtml(id)}" data-note-image-index="${occurrence}" data-note-image-run="${escapeHtml(run)}" data-note-image-height="${height ?? ""}" aria-label="调整图像高度：${escapeHtml(name)}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" class="h-4 w-4" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M8 7h8M8 17h8M12 3v18m0-18l-3 3m3-3 3 3m-3 15-3-3m3 3 3-3" /></svg></button>`;
 }
 
-const REF_RE = /^\[\[paim:(image|prompt):([A-Za-z0-9_]+)(?:\?h=(\d+))?\]\]/;
-
 // 必须在 text 之前识别，否则 `[[...]]` 会被普通文本规则吃掉。
 md.inline.ruler.before("text", "paim_ref", (state, silent) => {
   if (state.src.charCodeAt(state.pos) !== 0x5b || state.src.charCodeAt(state.pos + 1) !== 0x5b) {
     return false;
   }
-  const match = state.src.slice(state.pos).match(REF_RE);
-  if (!match) return false;
+  const match = state.src.slice(state.pos).match(NOTE_REF_AT_RE);
+  if (!match) {
+    const malformed = matchMalformedNoteRef(state.src, state.pos);
+    if (!malformed) return false;
+    if (silent) return true;
+    const invalid = state.push("paim_invalid_ref", "", 0);
+    invalid.meta = { raw: malformed };
+    state.pos += malformed.length;
+    return true;
+  }
   if (silent) return true;
   const token = state.push("paim_ref", "", 0);
   const kind = match[1] === "image" ? "image" : "prompt";
@@ -186,29 +197,39 @@ md.renderer.rules.paim_ref = (tokens, idx, options, env) => {
   return `<article class="note-prompt-card" data-note-ref-index="${meta.index}" data-note-ref-kind="prompt"><h4>${escapeHtml(label)}</h4><p>${escapeHtml(content)}</p>${dragHandle(meta.index, label)}${locateSourceButton(meta.index, label, !!refEnv.sourceLinked)}${openDetailButton("prompt", meta.id, label)}</article>`;
 };
 
+md.renderer.rules.paim_invalid_ref = (tokens, idx) => {
+  const raw = (tokens[idx].meta as { raw?: string } | undefined)?.raw ?? "";
+  return `<span class="note-invalid-ref" data-note-invalid-ref title="引用格式不完整"><span class="note-invalid-ref-mark" aria-hidden="true">!</span>${escapeHtml(raw)}</span>`;
+};
+
 /** 渲染并清洗。调用方把结果交给 `v-html`。 */
 export function renderNoteMarkdown(content: string, env: NoteRenderEnv): string {
-  const internalEnv: NoteRenderInternalEnv = {
-    ...env,
-    imageOccurrence: 0,
-    refIndex: 0,
-    imageRuns: getImageOccurrences(content).map((item) => item.run),
-  };
-  const html = md.render(content, internalEnv as unknown as Record<string, unknown>);
-  return DOMPurify.sanitize(html, {
-    ADD_ATTR: [
-      "data-note-open-image",
-      "data-note-open-prompt",
-      "data-note-resize-image",
-      "data-note-image-index",
-      "data-note-image-run",
-      "data-note-image-height",
-      "data-note-ref-index",
-      "data-note-ref-kind",
-      "data-note-ref-drag",
-      "data-note-locate-ref",
-      "loading",
-      "decoding",
-    ],
-  });
+  try {
+    const internalEnv: NoteRenderInternalEnv = {
+      ...env,
+      imageOccurrence: 0,
+      refIndex: 0,
+      imageRuns: getImageOccurrences(content).map((item) => item.run),
+    };
+    const html = md.render(content, internalEnv as unknown as Record<string, unknown>);
+    return DOMPurify.sanitize(html, {
+      ADD_ATTR: [
+        "data-note-open-image",
+        "data-note-open-prompt",
+        "data-note-resize-image",
+        "data-note-image-index",
+        "data-note-image-run",
+        "data-note-image-height",
+        "data-note-ref-index",
+        "data-note-ref-kind",
+        "data-note-ref-drag",
+        "data-note-locate-ref",
+        "data-note-invalid-ref",
+        "loading",
+        "decoding",
+      ],
+    });
+  } catch {
+    return '<p class="note-render-failed">预览渲染失败，请检查 Markdown 源码</p>';
+  }
 }

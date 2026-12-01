@@ -2,6 +2,7 @@
 paim-data*/
 test-results/
 temp/
+tmp/
 tmp-*
 target/
 
