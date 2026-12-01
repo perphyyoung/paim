@@ -51,6 +51,12 @@ test("新建笔记并引用图像与提示词", async ({ page, app }) => {
   await picker.getByRole("button", { name: "插入引用", exact: true }).click();
   await expect(picker).toBeHidden();
 
+  const source = page.getByLabel("笔记内容", { exact: true });
+  const sourceAfterInsert = await source.inputValue();
+  expect(sourceAfterInsert.startsWith("第一段正文\n\n[[paim:image:")).toBe(true);
+  expect(sourceAfterInsert).not.toContain("\n\n\n");
+  expect(sourceAfterInsert.endsWith("\n\n")).toBe(false);
+
   // 保存前的分栏预览必须把两张新图解析成可加载原图，并在同一行并排。
   const previewRegion = page.getByRole("region", { name: "Markdown 预览" });
   const previewImages = fileNames.map((fileName) =>

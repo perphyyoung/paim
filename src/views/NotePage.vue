@@ -42,7 +42,7 @@ import {
   clampImageHeight,
   getImageGroupHeight,
   IMAGE_HEIGHT,
-  insertAtCursor,
+  insertNoteRefBlockAtCursor,
   noteDisplayTitle,
   setImageGroupHeight,
   type NotePickerItem,
@@ -539,7 +539,7 @@ async function onPickerConfirm(picked: NotePickerItem[]) {
   pickerOpen.value = false;
   if (picked.length === 0) return;
   const block = buildNoteRefBlock(picked);
-  const result = insertAtCursor(draftContent.value, block, pickerCaret);
+  const result = insertNoteRefBlockAtCursor(draftContent.value, block, pickerCaret);
   draftContent.value = result.text;
   for (const item of picked) {
     if (item.kind === "image" && item.relative_path) {

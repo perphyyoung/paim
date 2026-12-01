@@ -144,7 +144,28 @@ export function buildNoteRefBlock(items: NotePickerItem[]): string {
     }
   }
   flushImages();
-  return `\n\n${blocks.join("\n\n")}\n\n`;
+  return blocks.join("\n\n");
+}
+
+/** 块级插入：只在与相邻正文之间保留一个空行，并归一化已有连续空行。 */
+export function insertNoteRefBlockAtCursor(
+  text: string,
+  block: string,
+  start: number,
+  end = start,
+): { text: string; caret: number } {
+  if (!block) return { text, caret: Math.max(0, Math.min(start, text.length)) };
+  const from = Math.max(0, Math.min(start, text.length));
+  const to = Math.max(from, Math.min(end, text.length));
+  const left = text.slice(0, from).replace(/\n+$/, "");
+  const right = text.slice(to).replace(/^\n+/, "");
+  const leftSep = left.length === 0 ? "" : "\n\n";
+  const rightSep = right.length === 0 ? "" : "\n\n";
+  const insertion = `${leftSep}${block}${rightSep}`;
+  return {
+    text: left + insertion + right,
+    caret: left.length + leftSep.length + block.length,
+  };
 }
 
 /** 在选区位置插入；返回新文本与新光标位置。 */

@@ -8,6 +8,7 @@ import {
   getImageOccurrences,
   IMAGE_HEIGHT,
   insertAtCursor,
+  insertNoteRefBlockAtCursor,
   noteDisplayTitle,
   setImageGroupHeight,
   type NotePickerItem,
@@ -50,13 +51,13 @@ describe("buildNoteRefBlock", () => {
 
   it("连续图像放同一段并用空格分隔", () => {
     expect(buildNoteRefBlock([image("img_1"), image("img_2"), image("img_3")])).toBe(
-      "\n\n[[paim:image:img_1]] [[paim:image:img_2]] [[paim:image:img_3]]\n\n",
+      "[[paim:image:img_1]] [[paim:image:img_2]] [[paim:image:img_3]]",
     );
   });
 
   it("提示词独立成段，图像段不夹提示词", () => {
     expect(buildNoteRefBlock([image("img_1"), prompt("pmt_1"), image("img_2")])).toBe(
-      "\n\n[[paim:image:img_1]]\n\n[[paim:prompt:pmt_1]]\n\n[[paim:image:img_2]]\n\n",
+      "[[paim:image:img_1]]\n\n[[paim:prompt:pmt_1]]\n\n[[paim:image:img_2]]",
     );
   });
 
@@ -117,6 +118,39 @@ describe("insertAtCursor", () => {
 
   it("越界位置夹到文本范围", () => {
     expect(insertAtCursor("abc", "X", 99).text).toBe("abcX");
+  });
+});
+
+describe("insertNoteRefBlockAtCursor", () => {
+  const block = "[[paim:image:img_1]]";
+
+  it("空笔记插入后没有首尾空行", () => {
+    expect(insertNoteRefBlockAtCursor("", block, 0)).toEqual({
+      text: block,
+      caret: block.length,
+    });
+  });
+
+  it("正文末尾插入时只留一个空行", () => {
+    expect(insertNoteRefBlockAtCursor("正文", block, 2).text).toBe(`正文\n\n${block}`);
+  });
+
+  it("正文开头插入时只留一个空行", () => {
+    expect(insertNoteRefBlockAtCursor("正文", block, 0).text).toBe(`${block}\n\n正文`);
+  });
+
+  it("正文中插入时前后各留一个空行", () => {
+    expect(insertNoteRefBlockAtCursor("前后", block, 1).text).toBe(`前\n\n${block}\n\n后`);
+  });
+
+  it("已有连续空行时归一化，不产生三连换行", () => {
+    expect(insertNoteRefBlockAtCursor("前\n\n\n\n后", block, 3).text).toBe(`前\n\n${block}\n\n后`);
+  });
+
+  it("选区替换后也按上下文归一化", () => {
+    expect(insertNoteRefBlockAtCursor("前\n\n旧引用\n\n后", block, 3, 7).text).toBe(
+      `前\n\n${block}\n\n后`,
+    );
   });
 });
 
