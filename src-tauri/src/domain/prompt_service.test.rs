@@ -1258,6 +1258,73 @@ fn reorder_prompt_images_writes_order_and_rejects_bad_sets() {
     .is_err());
 }
 
+#[test]
+fn reorder_prompt_images_ignores_soft_deleted_relations() {
+    let dir =
+        std::env::temp_dir().join(format!("paim-test-reorder-deleted-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let db = crate::infra::db::init(dir.join("paim.db")).unwrap();
+    let conn = db.0.lock().unwrap();
+    conn.execute(
+        "INSERT INTO prompts(id, title, content) VALUES ('p1', 't', 'c')",
+        [],
+    )
+    .unwrap();
+    for id in ["i1", "i2", "i3"] {
+        conn.execute(
+            "INSERT INTO images(id, file_name, stored_name, relative_path) VALUES (?1, ?2, ?1, ?3)",
+            rusqlite::params![id, format!("{id}.png"), format!("images/202601/{id}.png")],
+        )
+        .unwrap();
+        conn.execute(
+            "INSERT INTO prompt_image_relations(prompt_id, image_id, sort_order)
+             VALUES ('p1', ?1, 0)",
+            [id],
+        )
+        .unwrap();
+    }
+    conn.execute(
+        "UPDATE images SET is_deleted = 1, deleted_at = '2026-12-01T00:00:00Z' WHERE id = 'i2'",
+        [],
+    )
+    .unwrap();
+    conn.execute(
+        "UPDATE prompt_image_relations SET sort_order = 99
+         WHERE prompt_id = 'p1' AND image_id = 'i2'",
+        [],
+    )
+    .unwrap();
+
+    super::reorder_prompt_images(&conn, "p1", &["i3".to_string(), "i1".to_string()]).unwrap();
+
+    let active_order: Vec<String> = conn
+        .prepare(
+            "SELECT pir.image_id
+             FROM prompt_image_relations pir
+             JOIN images img ON img.id = pir.image_id
+             WHERE pir.prompt_id = 'p1' AND img.is_deleted = 0
+             ORDER BY pir.sort_order",
+        )
+        .unwrap()
+        .query_map([], |r| r.get(0))
+        .unwrap()
+        .collect::<rusqlite::Result<_>>()
+        .unwrap();
+    assert_eq!(active_order, vec!["i3", "i1"]);
+
+    let hidden_sort_order: i64 = conn
+        .query_row(
+            "SELECT sort_order FROM prompt_image_relations
+             WHERE prompt_id = 'p1' AND image_id = 'i2'",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert_eq!(hidden_sort_order, 99);
+
+    assert!(super::reorder_prompt_images(&conn, "p1", &["i1".to_string()]).is_err());
+}
+
 // —— 随机排序：种子稳定、分页一致、desc 反转、list_ids 同序 ——
 
 #[test]

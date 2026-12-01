@@ -513,6 +513,7 @@ const dragFrom = ref<number | null>(null);
 /// 插入位置：目标项索引 + 在其前/后（左右半区决定）
 const dragInsert = ref<{ index: number; after: boolean } | null>(null);
 const maxRootEl = ref<HTMLElement | null>(null);
+let reorderSeq = 0;
 
 /// 最大化期间禁止切换提示词（导航按钮已被遮罩挡住，这里拦住键盘/序号跳转）
 function guardedNav(delta: number) {
@@ -542,7 +543,11 @@ function resetDrag() {
   dragInsert.value = null;
 }
 
-function openMaximize() {
+async function openMaximize() {
+  const promptId = current.value?.id;
+  if (!promptId) return;
+  await reloadRelatedImages();
+  if (current.value?.id !== promptId) return;
   maxOrder.value = [...relatedImages.value];
   imagesMaximized.value = true;
 }
@@ -597,17 +602,24 @@ function onItemPointerDown(e: PointerEvent, i: number) {
 async function commitImageOrder() {
   const p = current.value;
   if (!p) return;
+  const seq = ++reorderSeq;
+  const ids = maxOrder.value.map((i) => i.id);
   try {
-    await commands.reorderPromptImages(
-      p.id,
-      maxOrder.value.map((i) => i.id),
-    );
+    await commands.reorderPromptImages(p.id, ids);
+    if (seq !== reorderSeq || current.value?.id !== p.id) return;
     relatedImages.value = [...maxOrder.value];
     relatedImagesCache.invalidate(p.id);
     notifyUpdated(); // 首图/顺序变化会影响卡片封面
   } catch (e) {
+    if (seq !== reorderSeq || current.value?.id !== p.id) return;
+    log.error("[PromptDetail] 关联图像排序保存失败", {
+      promptId: p.id,
+      submittedIds: ids,
+      error: String(e),
+    });
     showToast(`排序保存失败：${e}`, "error");
-    maxOrder.value = [...relatedImages.value]; // 回滚
+    await reloadRelatedImages();
+    maxOrder.value = [...relatedImages.value]; // 回滚到后端最新状态
   }
 }
 

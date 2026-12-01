@@ -260,6 +260,7 @@ showToast(message, type?, duration?); // type 默认 "info"；duration 缺省按
 - **详情内查找条**（PromptDetailModal / ImageDetailModal）：位于弹窗 z-50 遮罩层内部的 `absolute top-2 z-10`（视口顶部居中、弹窗上方空隙），不 Teleport。嵌套打开更高层弹窗（如详情内再开图像/提示词详情）时，被上层遮罩整体盖住属预期；Ctrl+F 归属由 useDetailSearch 的 guard 决定（只作用于最上层弹窗）。
 - **覆盖层（嵌套详情槽 / 相似结果页）的 z 由「打开顺序」决定，不写固定档位**：`useNestedDetails` 里一个覆盖层 z 栈，覆盖层打开即按顺序编号（`z = 50 + 栈内位置 + 1`；第 0 层详情固定 50、不入栈），命中「已在栈里」则抬到最上；关闭出栈、其余紧凑重排。这才能表达「相似结果页压在发起它的详情之上、点结果开的详情又压在结果页之上」。层数有界（≤ 4），不会顶到 InlineDialog(60) / 右键菜单(70)。
 - **弹窗内的浮层（如下拉候选）必须 Teleport 到 body 并用 fixed**：详情弹窗本体是滚动容器，绝对定位会被 `overflow` 裁剪；z 取 120 与 130 之间的空档，保证盖住顶层模态、又不遮 Toast。
+- **提示词关联图像排序只作用于未删除图像**：最大化层和详情页都按 `images.is_deleted = 0` 取可见集合；后端 `reorder_prompt_images` 用同一集合校验并写 `sort_order`，软删图像的关系行保留原排序，恢复后仍在该位置。
 
 ## 六、交互：点击遮罩关闭
 

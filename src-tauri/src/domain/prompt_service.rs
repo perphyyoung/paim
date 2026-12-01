@@ -902,19 +902,29 @@ pub fn reorder_prompt_images(
     ordered_ids: &[String],
 ) -> std::result::Result<(), AppError> {
     let tx = conn.unchecked_transaction()?;
+    // 与详情列表同源：只排未删除图像。软删图像的关系行保留，等恢复时维持原顺序。
     let mut current: Vec<String> = {
-        let mut stmt =
-            tx.prepare("SELECT image_id FROM prompt_image_relations WHERE prompt_id = ?1")?;
+        let mut stmt = tx.prepare(
+            "SELECT pir.image_id
+             FROM prompt_image_relations pir
+             JOIN images img ON img.id = pir.image_id
+             WHERE pir.prompt_id = ?1 AND img.is_deleted = 0",
+        )?;
         let rows = stmt.query_map(rusqlite::params![prompt_id], |r| r.get(0))?;
         rows.collect::<Result<Vec<String>>>()?
     };
-    if current.len() != ordered_ids.len() {
-        return Err(AppError::Message("关联图像数量不一致".into()));
-    }
     current.sort();
     let mut given = ordered_ids.to_vec();
     given.sort();
-    if current != given {
+    if current.len() != ordered_ids.len() || current != given {
+        crate::log_warn!(
+            "reorder_prompt_images rejected: prompt_id={prompt_id} current_count={} ordered_count={} current={current:?} ordered={given:?}",
+            current.len(),
+            ordered_ids.len(),
+        );
+        if current.len() != ordered_ids.len() {
+            return Err(AppError::Message("关联图像数量不一致".into()));
+        }
         return Err(AppError::Message("存在不属于该提示词的图像".into()));
     }
     for (i, id) in ordered_ids.iter().enumerate() {
@@ -931,7 +941,12 @@ pub fn reorder_prompt_images(
     )?;
     tx.execute(
         "UPDATE images SET updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now')
-         WHERE id IN (SELECT image_id FROM prompt_image_relations WHERE prompt_id = ?1)",
+         WHERE id IN (
+             SELECT pir.image_id
+             FROM prompt_image_relations pir
+             JOIN images img ON img.id = pir.image_id
+             WHERE pir.prompt_id = ?1 AND img.is_deleted = 0
+         )",
         rusqlite::params![prompt_id],
     )?;
     tx.commit()?;
