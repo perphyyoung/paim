@@ -37,6 +37,7 @@ import { useToast } from "@/components/useToast";
 import { isTextEditingTarget, shortcutOverlayGuard } from "@/utils/overlay";
 import NoteMarkdownView from "@/features/note/components/NoteMarkdownView.vue";
 import NoteReferencePicker from "@/features/note/components/NoteReferencePicker.vue";
+import { useNoteHistory, type NoteHistorySnapshot } from "@/features/note/useNoteHistory";
 import {
   buildNoteRefBlock,
   clampImageHeight,
@@ -183,6 +184,57 @@ const titleTouched = ref(false);
 const textareaEl = ref<HTMLTextAreaElement | null>(null);
 const titleEl = ref<HTMLInputElement | null>(null);
 const detailEl = ref<HTMLElement | null>(null);
+
+const noteHistory = useNoteHistory(10);
+let suppressHistory = false;
+
+function currentCaret(): NoteHistorySnapshot["caret"] {
+  const active = document.activeElement;
+  const title = titleEl.value;
+  const textarea = textareaEl.value;
+  if (title && active === title) {
+    return { field: "title", start: title.selectionStart ?? 0, end: title.selectionEnd ?? 0 };
+  }
+  if (textarea && active === textarea) {
+    return {
+      field: "content",
+      start: textarea.selectionStart ?? 0,
+      end: textarea.selectionEnd ?? 0,
+    };
+  }
+  return { field: null, start: 0, end: 0 };
+}
+
+function historySnapshot(caret = currentCaret()): NoteHistorySnapshot {
+  return { title: draftTitle.value, content: draftContent.value, caret };
+}
+
+function setDraftWithHistory(
+  next: string,
+  caret: NoteHistorySnapshot["caret"] | null = null,
+  coalesceKey: string | null = null,
+): void {
+  suppressHistory = true;
+  draftContent.value = next;
+  suppressHistory = false;
+  noteHistory.record(historySnapshot(caret ?? currentCaret()), { coalesceKey });
+}
+
+function applyHistorySnapshot(snapshot: NoteHistorySnapshot): void {
+  suppressHistory = true;
+  draftTitle.value = snapshot.title;
+  draftContent.value = snapshot.content;
+  suppressHistory = false;
+  void nextTick(() => {
+    if (snapshot.caret.field === "title" && titleEl.value) {
+      titleEl.value.focus({ preventScroll: true });
+      titleEl.value.setSelectionRange(snapshot.caret.start, snapshot.caret.end);
+    } else if (snapshot.caret.field === "content" && textareaEl.value) {
+      textareaEl.value.focus({ preventScroll: true });
+      textareaEl.value.setSelectionRange(snapshot.caret.start, snapshot.caret.end);
+    }
+  });
+}
 
 interface ImageHeightPanelState {
   occurrence: number;
@@ -356,6 +408,7 @@ async function openNote(id: string) {
   saving = false;
   detailLoading.value = true;
   suppressAutoSave = true;
+  suppressHistory = true;
   titleTouched.value = false;
   imageHeightPanel.value = null;
   try {
@@ -366,6 +419,7 @@ async function openNote(id: string) {
     editing.value = true;
     draftTitle.value = detail.value.note.title;
     draftContent.value = detail.value.note.content_md;
+    noteHistory.reset(historySnapshot());
     clearDraftRefs();
     saveState.value = "saved";
   } catch (e) {
@@ -374,6 +428,7 @@ async function openNote(id: string) {
     detailLoading.value = false;
     await nextTick();
     suppressAutoSave = false;
+    suppressHistory = false;
   }
 }
 
@@ -397,6 +452,7 @@ async function startNewNow() {
   pendingSave = false;
   saving = false;
   suppressAutoSave = true;
+  suppressHistory = true;
   titleTouched.value = false;
   imageHeightPanel.value = null;
   detail.value = null;
@@ -406,10 +462,12 @@ async function startNewNow() {
   pendingNewNoteEditView.value = null;
   draftTitle.value = "";
   draftContent.value = "";
+  noteHistory.reset(historySnapshot());
   clearDraftRefs();
   saveState.value = "idle";
   await nextTick();
   suppressAutoSave = false;
+  suppressHistory = false;
   titleEl.value?.focus();
 }
 
@@ -448,10 +506,13 @@ async function save() {
     }
     pendingNewNoteEditView.value = null;
     suppressAutoSave = true;
+    suppressHistory = true;
     draftTitle.value = result.note.title;
     draftContent.value = result.note.content_md;
+    noteHistory.replacePresent(historySnapshot());
     await nextTick();
     suppressAutoSave = false;
+    suppressHistory = false;
     clearDraftRefs();
     saveState.value = "saved";
     await load(true);
@@ -469,6 +530,15 @@ async function save() {
 function retrySave() {
   if (saveState.value === "error") void save();
 }
+
+watch(
+  [draftTitle, draftContent],
+  () => {
+    if (suppressHistory) return;
+    noteHistory.record(historySnapshot(), { coalesceKey: currentCaret().field });
+  },
+  { flush: "sync" },
+);
 
 watch([draftTitle, draftContent], () => {
   if (suppressAutoSave) return;
@@ -601,7 +671,7 @@ async function onPickerConfirm(picked: NotePickerItem[]) {
   if (picked.length === 0) return;
   const block = buildNoteRefBlock(picked);
   const result = insertNoteRefBlockAtCursor(draftContent.value, block, pickerCaret);
-  draftContent.value = result.text;
+  setDraftWithHistory(result.text, { field: "content", start: result.caret, end: result.caret });
   for (const item of picked) {
     if (item.kind === "image" && item.relative_path) {
       draftImageRefs.value[item.id] = {
@@ -637,7 +707,7 @@ async function onPickerConfirm(picked: NotePickerItem[]) {
 function onReorderRef({ from, to }: { from: number; to: number }) {
   if (!editing.value) return;
   const next = reorderNoteRefs(draftContent.value, from, to);
-  if (next !== draftContent.value) draftContent.value = next;
+  if (next !== draftContent.value) setDraftWithHistory(next);
 }
 
 async function onSelectRef({ index }: { index: number }) {
@@ -672,14 +742,18 @@ function onImageHeightInput(event: Event) {
   if (!panel) return;
   const value = Number((event.target as HTMLInputElement).value);
   const height = clampImageHeight(value);
-  draftContent.value = setImageGroupHeight(draftContent.value, panel.occurrence, height);
+  setDraftWithHistory(
+    setImageGroupHeight(draftContent.value, panel.occurrence, height),
+    null,
+    `height:${panel.occurrence}`,
+  );
   panel.height = height;
 }
 
 function resetImageHeight() {
   const panel = imageHeightPanel.value;
   if (!panel) return;
-  draftContent.value = setImageGroupHeight(draftContent.value, panel.occurrence, null);
+  setDraftWithHistory(setImageGroupHeight(draftContent.value, panel.occurrence, null));
   panel.height = IMAGE_HEIGHT.default;
 }
 
@@ -759,7 +833,23 @@ function selectPreviewText(preview: HTMLElement): void {
   selection.addRange(range);
 }
 
+function onHistoryKeydown(e: KeyboardEvent): boolean {
+  if (!editing.value || !(e.ctrlKey || e.metaKey) || e.altKey || e.isComposing) return false;
+  const isUndo = e.code === "KeyZ" && !e.shiftKey;
+  const isRedo = e.code === "KeyY" || (e.code === "KeyZ" && e.shiftKey);
+  if (!isUndo && !isRedo) return false;
+  if (e.target !== titleEl.value && e.target !== textareaEl.value) return false;
+  if (shortcutOverlayGuard(e) !== "run") return false;
+
+  e.preventDefault();
+  e.stopPropagation();
+  const snapshot = isUndo ? noteHistory.undo() : noteHistory.redo();
+  if (snapshot) applyHistorySnapshot(snapshot);
+  return true;
+}
+
 function onPageKeydown(e: KeyboardEvent) {
+  if (onHistoryKeydown(e)) return;
   if (!(e.ctrlKey || e.metaKey) || e.code !== "KeyA") return;
   if (e.altKey || e.shiftKey || e.repeat || e.isComposing) return;
   if (shortcutOverlayGuard(e) !== "run") return;

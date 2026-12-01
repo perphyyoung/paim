@@ -50,6 +50,7 @@
 - 插入引用后源码滚动到 caret 底部，Markdown 预览按新插入块底边对齐，图片加载后再校正。
 - 引用排序：预览卡片支持拖拽与键盘换位，按 occurrence 改写 Markdown 占位符顺序并自动保存。
 - 分栏中点击引用卡片会在源码选中对应占位符并滚动到可见位置，其他视图不启用。
+- 笔记编辑撤销 / 重做各 10 步：输入合并，插入引用 / 排序 / 高度单步，Ctrl+Y 重做。
 - 文档已同步：README、通用语言、项目架构、CHANGE、docs/design、docs/开发经验、docs/lessons、docs/e2e测试、HelpView。
 
 ## 待完成
