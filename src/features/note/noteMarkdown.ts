@@ -59,6 +59,59 @@ export interface NoteImageOccurrence {
   run: string;
 }
 
+export interface NoteRefOccurrence {
+  index: number;
+  kind: "image" | "prompt";
+  id: string;
+  height: number | null;
+  start: number;
+  end: number;
+  full: string;
+  run: string;
+}
+
+/** 全部引用实例：按源码顺序编号，重复 id 也有独立 index。 */
+export function getNoteRefOccurrences(content: string): NoteRefOccurrence[] {
+  const imageRuns = new Map(getImageOccurrences(content).map((item) => [item.start, item.run]));
+  return Array.from(content.matchAll(REF_PATTERN)).map((match, index) => ({
+    index,
+    kind: match[1] as "image" | "prompt",
+    id: match[2],
+    height: match[3] === undefined ? null : clampImageHeight(Number(match[3])),
+    start: match.index ?? 0,
+    end: (match.index ?? 0) + match[0].length,
+    full: match[0],
+    run: imageRuns.get(match.index ?? 0) ?? "",
+  }));
+}
+
+/** 只移动引用片段，保留正文与空行；to 是移动后的最终下标。 */
+export function reorderNoteRefs(content: string, from: number, to: number): string {
+  const refs = getNoteRefOccurrences(content);
+  if (
+    from === to ||
+    from < 0 ||
+    to < 0 ||
+    from >= refs.length ||
+    to >= refs.length ||
+    !Number.isInteger(from) ||
+    !Number.isInteger(to)
+  ) {
+    return content;
+  }
+  const snippets = refs.map((ref) => ref.full);
+  const [moved] = snippets.splice(from, 1);
+  snippets.splice(to, 0, moved);
+  let result = "";
+  let cursor = 0;
+  refs.forEach((ref, index) => {
+    result += content.slice(cursor, ref.start);
+    result += snippets[index];
+    cursor = ref.end;
+  });
+  return result + content.slice(cursor);
+}
+
 export function clampImageHeight(value: number): number {
   const rounded = Math.round(value / IMAGE_HEIGHT.step) * IMAGE_HEIGHT.step;
   return Math.min(IMAGE_HEIGHT.max, Math.max(IMAGE_HEIGHT.min, rounded));

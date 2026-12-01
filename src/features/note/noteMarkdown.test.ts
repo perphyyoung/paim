@@ -10,6 +10,7 @@ import {
   insertAtCursor,
   insertNoteRefBlockAtCursor,
   noteDisplayTitle,
+  reorderNoteRefs,
   setImageGroupHeight,
   type NotePickerItem,
 } from "./noteMarkdown";
@@ -151,6 +152,42 @@ describe("insertNoteRefBlockAtCursor", () => {
     expect(insertNoteRefBlockAtCursor("前\n\n旧引用\n\n后", block, 3, 7).text).toBe(
       `前\n\n${block}\n\n后`,
     );
+  });
+});
+
+describe("reorderNoteRefs", () => {
+  it("固定正文与空行，仅移动引用片段", () => {
+    const content = "A [[paim:image:img_1]]\n\nB [[paim:prompt:pmt_1]]\n\nC";
+    expect(reorderNoteRefs(content, 0, 1)).toBe(
+      "A [[paim:prompt:pmt_1]]\n\nB [[paim:image:img_1]]\n\nC",
+    );
+  });
+
+  it("图像高度参数跟着图像一起移动", () => {
+    const content = "[[paim:image:img_1?h=240]]\n\n[[paim:prompt:pmt_1]]";
+    expect(reorderNoteRefs(content, 0, 1)).toBe(
+      "[[paim:prompt:pmt_1]]\n\n[[paim:image:img_1?h=240]]",
+    );
+  });
+
+  it("重复 id 按 occurrence 精确移动", () => {
+    const content = "[[paim:image:img_1]]\n\n[[paim:image:img_1?h=240]]\n\n[[paim:prompt:pmt_1]]";
+    expect(reorderNoteRefs(content, 0, 2)).toBe(
+      "[[paim:image:img_1?h=240]]\n\n[[paim:prompt:pmt_1]]\n\n[[paim:image:img_1]]",
+    );
+  });
+
+  it("不产生三连换行", () => {
+    const content = "A\n\n[[paim:image:img_1]]\n\n[[paim:prompt:pmt_1]]\n\nB";
+    const reordered = reorderNoteRefs(content, 1, 0);
+    expect(reordered).not.toContain("\n\n\n");
+  });
+
+  it("越界与原地排序返回原文", () => {
+    const content = "[[paim:image:img_1]] [[paim:prompt:pmt_1]]";
+    expect(reorderNoteRefs(content, 0, 0)).toBe(content);
+    expect(reorderNoteRefs(content, 0, 9)).toBe(content);
+    expect(reorderNoteRefs(content, -1, 1)).toBe(content);
   });
 });
 

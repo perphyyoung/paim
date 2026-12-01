@@ -382,5 +382,6 @@ showToast(message, type?, duration?); // type 默认 "info"；duration 缺省按
 - 底部状态栏在正文滚动区外，`h-8 border-t px-8`；左侧显示保存状态 / 错误 / 重试，右侧显示引用统计与更新时间，不随正文滚动。
 - 图像引用用 `span.note-image-card`：`display: inline-block`、`inline-size: fit-content`、`max-inline-size: 100%`、`margin: 0`，卡片贴着单图；用 `span` 避免浏览器在 Markdown 段落中自动闭合 `figure` 的非法嵌套。连续图像引用包成 `span.note-image-row`，用 flex 水平居中、自然换行、图像间距 `0.25em`，不引入固定列数或强制不换行。正文文字和提示词引用不进入图像行，保持原布局。相邻图像组成同一行，高度写在占位符的可选 `?h=<px>` 上，调整任一图像都会同步写入整行，范围 120–720px、步长 20px、默认上限 420px。提示词引用用 `<article>` 卡片（标题 + 正文）。两者的跳转 / 调整入口是各自右上独立图标按钮，默认 `opacity: 0`，hover / `focus-within` 才显示；正文不跳转，缺失目标用虚线 chip；不加 caption。
 - 引用块只在与相邻正文之间保留一个空行：连续图像同段、提示词各占一段、不同引用段之间一个空行；插入时归一化边界已有的连续空行，不产生 `\n\n\n`，空笔记插入后也没有首尾空行。插入完成后，源码 textarea 滚动到 caret 所在行的底部，Markdown 预览按插入块最后一张卡片的底边对齐到视口底部；图片异步加载后再校正一次，确保新插入内容底部可见。同一引用 id 重复出现时按 caret 前的出现次数定位对应卡片。
+- 引用排序只在编辑 / 分栏 / 预览的 Markdown 预览中提供：每张图像 / 提示词卡片有专用拖拽柄，支持 pointer 拖拽与 `Space` / 方向键 / `Escape` 键盘排序；插入标记按真实卡片间隙绘制，同一行用竖线、跨行用横线、首个位置用左侧竖线、行尾用右侧竖线。排序按全局引用 occurrence 交换 Markdown 占位符片段，正文和空行不变，`?h=` 参数随图像移动；重复 id 按 occurrence 精确定位。确认后写回 `draftContent` 并走现有自动保存，不直接改 `note_*_relations.sort_order`。
 - 列表行 hover / 选中 / 焦点反馈保持一致；选中态同时用底色、左侧 2px 蓝条和 `aria-current`，不只靠颜色。
 - 交互过渡控制在 120ms；`prefers-reduced-motion: reduce` 下取消缩放与位移。

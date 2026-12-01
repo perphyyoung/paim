@@ -44,6 +44,7 @@ import {
   IMAGE_HEIGHT,
   insertNoteRefBlockAtCursor,
   noteDisplayTitle,
+  reorderNoteRefs,
   setImageGroupHeight,
   type NotePickerItem,
 } from "@/features/note/noteMarkdown";
@@ -630,6 +631,12 @@ async function onPickerConfirm(picked: NotePickerItem[]) {
     }
     scrollPreviewToInsertedRef(picked, result.caret);
   });
+}
+
+function onReorderRef({ from, to }: { from: number; to: number }) {
+  if (!editing.value) return;
+  const next = reorderNoteRefs(draftContent.value, from, to);
+  if (next !== draftContent.value) draftContent.value = next;
 }
 
 function onMissing(message: string) {
@@ -1373,9 +1380,11 @@ onUnmounted(() => {
                     :content="draftContent"
                     :images="imageRefs"
                     :prompts="promptRefs"
+                    reorderable
                     @open-image="openImage"
                     @open-prompt="openPrompt"
                     @resize-image="openImageHeightPanel"
+                    @reorder-ref="onReorderRef"
                     @missing="onMissing"
                   />
                 </div>
@@ -1403,9 +1412,11 @@ onUnmounted(() => {
                   :content="draftContent"
                   :images="imageRefs"
                   :prompts="promptRefs"
+                  reorderable
                   @open-image="openImage"
                   @open-prompt="openPrompt"
                   @resize-image="openImageHeightPanel"
+                  @reorder-ref="onReorderRef"
                   @missing="onMissing"
                 />
               </div>

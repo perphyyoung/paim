@@ -1,9 +1,9 @@
 <script setup lang="ts">
 /**
- * 笔记 Markdown 阅读视图：渲染 + 引用右上「打开详情」按钮。
- * 图像 / 提示词正文不跳转；已删目标由渲染层输出置灰文本。
+ * 笔记 Markdown 阅读视图：渲染、引用详情入口、引用排序。
+ * Markdown 是事实源；排序只 emit 新顺序，由 NotePage 重写源码。
  */
-import { computed } from "vue";
+import { computed, nextTick, onBeforeUnmount, ref, watch } from "vue";
 import {
   renderNoteMarkdown,
   type NoteImageRenderRef,
@@ -15,22 +15,319 @@ const props = defineProps<{
   content: string;
   images: Record<string, NoteImageRenderRef>;
   prompts: Record<string, NotePromptRenderRef>;
+  reorderable?: boolean;
 }>();
 
 const emit = defineEmits<{
   (e: "open-image", id: string): void;
   (e: "open-prompt", id: string): void;
   (e: "resize-image", request: NoteImageResizeRequest): void;
+  (e: "reorder-ref", payload: { from: number; to: number }): void;
   (e: "missing", message: string): void;
 }>();
 
 const html = computed(() =>
   renderNoteMarkdown(props.content, { images: props.images, prompts: props.prompts }),
 );
+const rootEl = ref<HTMLElement | null>(null);
+const status = ref("");
+
+interface DragState {
+  pointerId: number;
+  from: number;
+  target: number;
+  lastY: number;
+  handle: HTMLElement;
+  item: HTMLElement;
+  startX: number;
+  startY: number;
+  scrollEl: HTMLElement | null;
+  startScrollTop: number;
+  raf: number | null;
+}
+
+interface KeyboardState {
+  from: number;
+  target: number;
+  handle: HTMLElement;
+  item: HTMLElement;
+}
+
+let drag: DragState | null = null;
+let keyboard: KeyboardState | null = null;
+let pendingFocusIndex: number | null = null;
+
+function cards(): HTMLElement[] {
+  return Array.from(rootEl.value?.querySelectorAll<HTMLElement>("[data-note-ref-index]") ?? []);
+}
+
+function handleLabel(handle: HTMLElement): string {
+  return (handle.getAttribute("aria-label") ?? "引用").replace(/^调整排序：/, "");
+}
+
+function insertionToFinal(insertion: number, from: number): number {
+  return insertion > from ? insertion - 1 : insertion;
+}
+
+function finalToInsertion(target: number, from: number): number {
+  return target > from ? target + 1 : target;
+}
+
+function resolveInsertion(x: number, y: number): number {
+  const items = cards();
+  if (items.length === 0) return 0;
+  let best = { index: 0, after: false, distance: Number.POSITIVE_INFINITY };
+  for (let i = 0; i < items.length; i += 1) {
+    const rect = items[i].getBoundingClientRect();
+    const cx = rect.left + rect.width / 2;
+    const cy = rect.top + rect.height / 2;
+    const dx = x - cx;
+    const dy = y - cy;
+    const distance = dx * dx + dy * dy;
+    if (distance < best.distance) {
+      best = { index: i, after: Math.abs(dx) > Math.abs(dy) ? dx > 0 : dy > 0, distance };
+    }
+  }
+  return best.index + (best.after ? 1 : 0);
+}
+
+function setDropMarker(x: number, y: number, width: number, height: number): void {
+  const root = rootEl.value;
+  if (!root) return;
+  root.dataset.drop = "true";
+  root.style.setProperty("--drop-x", `${x}px`);
+  root.style.setProperty("--drop-y", `${y}px`);
+  root.style.setProperty("--drop-w", `${width}px`);
+  root.style.setProperty("--drop-h", `${height}px`);
+}
+
+function showDropMarker(insertion: number, target: number, from: number): void {
+  const root = rootEl.value;
+  if (!root) return;
+  if (target === from || insertion < 0) {
+    delete root.dataset.drop;
+    return;
+  }
+  const items = cards();
+  if (items.length === 0) return;
+  const nextRect = items[insertion]?.getBoundingClientRect();
+  const prevRect = items[insertion - 1]?.getBoundingClientRect();
+  const sameRow =
+    !!nextRect && !!prevRect && prevRect.bottom > nextRect.top && nextRect.bottom > prevRect.top;
+
+  if (sameRow && nextRect && prevRect) {
+    const top = Math.min(prevRect.top, nextRect.top);
+    const bottom = Math.max(prevRect.bottom, nextRect.bottom);
+    setDropMarker((prevRect.right + nextRect.left) / 2 - 1, top, 2, Math.max(2, bottom - top));
+    return;
+  }
+  if (nextRect && insertion === 0) {
+    setDropMarker(nextRect.left - 4, nextRect.top, 2, nextRect.height);
+    return;
+  }
+  if (nextRect) {
+    setDropMarker(nextRect.left, nextRect.top - 4, nextRect.width, 2);
+    return;
+  }
+  if (prevRect) {
+    setDropMarker(prevRect.right + 4, prevRect.top, 2, prevRect.height);
+  }
+}
+
+function clearDropMarker(): void {
+  if (!rootEl.value) return;
+  delete rootEl.value.dataset.drop;
+}
+
+function updateDragVisual(x: number, y: number): void {
+  if (!drag) return;
+  drag.lastY = y;
+  const scrollDelta = drag.scrollEl ? drag.scrollEl.scrollTop - drag.startScrollTop : 0;
+  drag.item.style.setProperty("--drag-x", `${x - drag.startX}px`);
+  drag.item.style.setProperty("--drag-y", `${y - drag.startY + scrollDelta}px`);
+  const target = insertionToFinal(resolveInsertion(x, y), drag.from);
+  drag.target = target;
+  showDropMarker(finalToInsertion(target, drag.from), target, drag.from);
+}
+
+function autoScroll(): void {
+  if (!drag?.scrollEl) return;
+  const rect = drag.scrollEl.getBoundingClientRect();
+  const zone = 48;
+  if (drag.lastY < rect.top + zone) drag.scrollEl.scrollTop -= 10;
+  else if (drag.lastY > rect.bottom - zone) drag.scrollEl.scrollTop += 10;
+}
+
+function onPointerMove(event: PointerEvent): void {
+  if (!drag || event.pointerId !== drag.pointerId) return;
+  updateDragVisual(event.clientX, event.clientY);
+}
+
+function removePointerListeners(): void {
+  document.removeEventListener("pointermove", onPointerMove);
+  document.removeEventListener("pointerup", onPointerUp);
+  document.removeEventListener("pointercancel", onPointerCancel);
+  document.removeEventListener("keydown", onDragKeydown);
+}
+
+function finishDrag(commit: boolean): void {
+  if (!drag) return;
+  const current = drag;
+  removePointerListeners();
+  if (current.raf !== null) cancelAnimationFrame(current.raf);
+  if (current.handle.hasPointerCapture(current.pointerId)) {
+    current.handle.releasePointerCapture(current.pointerId);
+  }
+  current.item.classList.remove("is-dragging");
+  current.item.style.removeProperty("--drag-x");
+  current.item.style.removeProperty("--drag-y");
+  clearDropMarker();
+  rootEl.value?.classList.remove("is-reordering");
+  drag = null;
+  if (commit && current.target !== current.from)
+    commitReorder(current.from, current.target, current.handle);
+}
+
+function onPointerUp(event: PointerEvent): void {
+  if (!drag || event.pointerId !== drag.pointerId) return;
+  finishDrag(true);
+}
+
+function onPointerCancel(event: PointerEvent): void {
+  if (!drag || event.pointerId !== drag.pointerId) return;
+  status.value = "已取消排序";
+  finishDrag(false);
+}
+
+function onDragKeydown(event: KeyboardEvent): void {
+  if (event.key === "Escape" && drag) {
+    event.preventDefault();
+    status.value = "已取消排序";
+    finishDrag(false);
+  }
+}
+
+function onPointerDown(event: PointerEvent): void {
+  if (!props.reorderable || drag || keyboard || event.button !== 0) return;
+  const target = event.target as HTMLElement | null;
+  const handle = target?.closest<HTMLElement>("[data-note-ref-drag]");
+  const item = handle?.closest<HTMLElement>("[data-note-ref-index]");
+  if (!handle || !item || !rootEl.value?.contains(handle)) return;
+  event.preventDefault();
+  event.stopPropagation();
+  handle.focus({ preventScroll: true });
+  const from = Number(handle.dataset.noteRefDrag ?? item.dataset.noteRefIndex);
+  if (!Number.isInteger(from)) return;
+  drag = {
+    pointerId: event.pointerId,
+    from,
+    target: from,
+    lastY: event.clientY,
+    handle,
+    item,
+    startX: event.clientX,
+    startY: event.clientY,
+    scrollEl: rootEl.value.closest<HTMLElement>("[data-note-preview]"),
+    startScrollTop: rootEl.value.closest<HTMLElement>("[data-note-preview]")?.scrollTop ?? 0,
+    raf: null,
+  };
+  rootEl.value.classList.add("is-reordering");
+  item.classList.add("is-dragging");
+  handle.setPointerCapture(event.pointerId);
+  document.addEventListener("pointermove", onPointerMove);
+  document.addEventListener("pointerup", onPointerUp);
+  document.addEventListener("pointercancel", onPointerCancel);
+  document.addEventListener("keydown", onDragKeydown);
+  const tick = () => {
+    if (!drag) return;
+    autoScroll();
+    drag.raf = requestAnimationFrame(tick);
+  };
+  drag.raf = requestAnimationFrame(tick);
+}
+
+function clearKeyboardState(): void {
+  if (!keyboard) return;
+  keyboard.handle.setAttribute("aria-pressed", "false");
+  keyboard.item.classList.remove("is-dragging");
+  clearDropMarker();
+  rootEl.value?.classList.remove("is-reordering");
+  keyboard = null;
+}
+
+function onKeyboardKeydown(event: KeyboardEvent): void {
+  if (!props.reorderable || drag) return;
+  const target = event.target as HTMLElement | null;
+  const handle = target?.closest<HTMLElement>("[data-note-ref-drag]");
+  if (!handle || !rootEl.value?.contains(handle)) return;
+  const item = handle.closest<HTMLElement>("[data-note-ref-index]");
+  if (!item) return;
+  const from = Number(handle.dataset.noteRefDrag ?? item.dataset.noteRefIndex);
+  if (!Number.isInteger(from)) return;
+
+  if (!keyboard) {
+    if (event.key !== " " && event.key !== "Enter") return;
+    event.preventDefault();
+    keyboard = { from, target: from, handle, item };
+    handle.setAttribute("aria-pressed", "true");
+    item.classList.add("is-dragging");
+    rootEl.value.classList.add("is-reordering");
+    return;
+  }
+  if (keyboard.handle !== handle) return;
+
+  if (event.key === "Escape") {
+    event.preventDefault();
+    clearKeyboardState();
+    status.value = "已取消排序";
+    return;
+  }
+  if (event.key === " " || event.key === "Enter") {
+    event.preventDefault();
+    const { from: source, target: destination, handle: activeHandle } = keyboard;
+    clearKeyboardState();
+    if (destination !== source) commitReorder(source, destination, activeHandle);
+    return;
+  }
+  const delta = event.key === "ArrowUp" ? -1 : event.key === "ArrowDown" ? 1 : 0;
+  if (delta === 0) return;
+  event.preventDefault();
+  const count = cards().length;
+  keyboard.target = Math.max(0, Math.min(count - 1, keyboard.target + delta));
+  showDropMarker(finalToInsertion(keyboard.target, keyboard.from), keyboard.target, keyboard.from);
+}
+
+function commitReorder(from: number, to: number, handle: HTMLElement): void {
+  pendingFocusIndex = to;
+  status.value = `${handleLabel(handle)} 已移动到第 ${to + 1} 位`;
+  emit("reorder-ref", { from, to });
+}
+
+function focusRef(index: number): void {
+  const handle = rootEl.value?.querySelector<HTMLElement>(`[data-note-ref-drag="${index}"]`);
+  handle?.focus({ preventScroll: true });
+}
+
+watch(
+  () => props.content,
+  async () => {
+    if (pendingFocusIndex === null) return;
+    const index = pendingFocusIndex;
+    pendingFocusIndex = null;
+    await nextTick();
+    focusRef(index);
+  },
+);
+
+onBeforeUnmount(() => {
+  if (drag) finishDrag(false);
+  clearKeyboardState();
+});
 
 function onClick(event: MouseEvent) {
   const target = event.target as HTMLElement | null;
   if (!target) return;
+  if (target.closest("[data-note-ref-drag]")) return;
   const resizeButton = target.closest<HTMLElement>("[data-note-resize-image]");
   if (resizeButton) {
     const rect = resizeButton.getBoundingClientRect();
@@ -54,13 +351,21 @@ function onClick(event: MouseEvent) {
     emit("open-prompt", promptButton.dataset.noteOpenPrompt ?? "");
     return;
   }
-  // 外部链接不在应用内导航
   if (target.closest("a")) event.preventDefault();
 }
 </script>
 
 <template>
-  <div class="note-md" @click="onClick" v-html="html"></div>
+  <div
+    ref="rootEl"
+    class="note-md"
+    :class="{ 'is-reorderable': reorderable }"
+    @click="onClick"
+    @pointerdown="onPointerDown"
+    @keydown="onKeyboardKeydown"
+    v-html="html"
+  ></div>
+  <p class="note-md-status" role="status">{{ status }}</p>
 </template>
 
 <style scoped>
@@ -279,6 +584,64 @@ function onClick(event: MouseEvent) {
   top: 2.5rem;
 }
 
+.note-md :deep(.note-ref-drag) {
+  left: 0.5rem;
+  right: auto;
+  top: 0.5rem;
+}
+
+.note-md :deep(.note-ref-drag svg) {
+  inline-size: 1em;
+  block-size: 1em;
+}
+
+.note-md.is-reorderable :deep(.note-ref-drag) {
+  opacity: 0;
+  pointer-events: auto;
+}
+
+.note-md.is-reorderable :deep(span.note-image-card:hover .note-ref-drag),
+.note-md.is-reorderable :deep(.note-prompt-card:hover .note-ref-drag),
+.note-md.is-reorderable :deep(span.note-image-card:focus-within .note-ref-drag),
+.note-md.is-reorderable :deep(.note-prompt-card:focus-within .note-ref-drag),
+.note-md.is-reorderable :deep(.note-ref-drag:focus-visible),
+.note-md.is-reordering :deep(.note-ref-drag) {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.note-md.is-reordering :deep(.is-dragging) {
+  position: relative;
+  z-index: 10;
+  transform: translate(var(--drag-x, 0), var(--drag-y, 0)) scale(1.02);
+  box-shadow: 0 12px 32px rgb(0 0 0 / 0.45);
+  opacity: 0.9;
+  pointer-events: none;
+}
+
+.note-md[data-drop="true"]::after {
+  content: "";
+  position: fixed;
+  left: var(--drop-x, 0);
+  top: var(--drop-y, 0);
+  z-index: 20;
+  inline-size: var(--drop-w, 0);
+  block-size: var(--drop-h, 2px);
+  border-radius: 9999px;
+  background: #60a5fa;
+  box-shadow: 0 0 0 3px rgb(96 165 250 / 0.18);
+  pointer-events: none;
+}
+
+.note-md-status {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
 .note-md :deep(.note-image-height svg) {
   inline-size: 1em;
   block-size: 1em;
@@ -345,6 +708,10 @@ function onClick(event: MouseEvent) {
 
   .note-md :deep(img.note-image:hover) {
     transform: none;
+  }
+
+  .note-md.is-reordering :deep(.is-dragging) {
+    transition: none;
   }
 }
 </style>
