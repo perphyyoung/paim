@@ -20,6 +20,7 @@ test("坏引用只局部降级渲染", async ({ page, app }) => {
   });
   const image = created.results[0].image;
   const badRef = `[[paim:image:${image.id}]`;
+  const openBadRef = `[paim:image:${image.id}]]`;
   const validRef = `[[paim:image:${image.id}]]`;
 
   const noteTitle = `e2e 坏引用笔记 ${stamp}`;
@@ -29,6 +30,8 @@ test("坏引用只局部降级渲染", async ({ page, app }) => {
       "开头",
       "",
       `${badRef} ${validRef}`,
+      "",
+      openBadRef,
       "",
       `[[paim:prompt:${created.prompt.id}]]`,
       "",
@@ -42,14 +45,18 @@ test("坏引用只局部降级渲染", async ({ page, app }) => {
 
   await expect(preview.getByRole("img", { name: image.file_name, exact: true })).toBeVisible();
   await expect(preview.getByRole("heading", { name: promptTitle, exact: true })).toBeVisible();
-  await expect(preview.getByTitle("引用格式不完整", { exact: true })).toContainText(badRef);
+  const closeChip = preview.getByTitle("引用格式错误：缺少右中括号", { exact: true });
+  await expect(closeChip).toContainText(badRef);
+  await expect(closeChip).not.toContainText("!");
+  await expect(preview.getByTitle("引用格式错误：缺少左中括号", { exact: true })).toBeVisible();
   await expect(preview.getByText("结尾", { exact: true })).toBeVisible();
 
   await page.getByRole("button", { name: "分栏", exact: true }).click();
   const highlight = page.locator("[data-note-source-highlight]").first();
   const source = page.getByLabel("笔记内容", { exact: true });
-  await expect(highlight.locator(".note-source-ref-invalid")).toHaveText(badRef);
-  await expect(highlight.locator(".note-source-ref-image")).toHaveText(validRef);
+  await expect(highlight.locator(".note-source-ref-invalid")).toHaveCount(2);
+  await expect(highlight.locator(".note-source-ref-invalid").first()).toHaveText(badRef);
+  await expect(highlight.locator(".note-source-ref-image").first()).toHaveText(validRef);
   await expect
     .poll(async () => {
       const highlightText = await highlight.evaluate((el) => el.textContent ?? "");

@@ -18,6 +18,12 @@ describe("buildNoteSourceHtml", () => {
     expect(html).toContain("[[paim:image:good]]");
   });
 
+  it("前置中括号异常也高亮为坏引用", () => {
+    const html = buildNoteSourceHtml("[paim:image:i1]] tail");
+    expect(html).toContain('class="note-source-ref note-source-ref-invalid"');
+    expect(html).toContain(">[paim:image:i1]]</span> tail");
+  });
+
   it("高亮层不插入额外字符，坏引用保持原文", () => {
     const badRef = "[[paim:image:bad]";
     const html = buildNoteSourceHtml(`${badRef} tail`);

@@ -12,15 +12,59 @@ export const IMAGE_HEIGHT = { min: 120, max: 720, step: 20, default: 420 } as co
 const REF_PATTERN = /\[\[paim:(image|prompt):([A-Za-z0-9_]+)(?:\?h=(\d+))?\]\]/g;
 export const NOTE_REF_AT_RE = /^\[\[paim:(image|prompt):([A-Za-z0-9_]+)(?:\?h=(\d+))?\]\]/;
 const IMAGE_REF_PATTERN = /\[\[paim:image:([A-Za-z0-9_]+)(?:\?h=(\d+))?\]\]/g;
-const MALFORMED_REF_RE = /^\[\[paim:[^\n\]]*(?:\]\]?)?/;
+const NOTE_REF_LOOSE_RE = /^(\[{0,2})paim:(image|prompt):([^?\s\]]*)(?:\?h=([^\s\]]*))?(\]{0,2})/;
+const VALID_ID_RE = /^[A-Za-z0-9_]+$/;
 
-/** 当前位置合法引用返回 null；否则收编局部坏片段，避免后面的合法引用干扰判断。 */
-export function matchMalformedNoteRef(content: string, start: number): string | null {
-  if (!content.startsWith("[[paim:", start)) return null;
-  const rest = content.slice(start);
-  if (NOTE_REF_AT_RE.test(rest)) return null;
-  return rest.match(MALFORMED_REF_RE)?.[0] ?? null;
+export type NoteRefReason = "bad-open-bracket" | "bad-close-bracket" | "bad-id" | "bad-height";
+
+export interface NoteRefScan {
+  raw: string;
+  start: number;
+  end: number;
+  status: "valid" | "invalid";
+  kind: "image" | "prompt";
+  id: string;
+  height: number | null;
+  reason?: NoteRefReason;
 }
+
+/** 只识别 paim:image / paim:prompt；中括号允许 0~2 个，由调用方统一判定错误原因。 */
+export function scanNoteRef(content: string, start: number): NoteRefScan | null {
+  if (start < 0 || start >= content.length) return null;
+  const match = content.slice(start).match(NOTE_REF_LOOSE_RE);
+  if (!match) return null;
+
+  const [, open, kindValue, id, rawHeight, close] = match;
+  let reason: NoteRefReason | undefined;
+  if (open.length !== 2) reason = "bad-open-bracket";
+  else if (close.length !== 2) reason = "bad-close-bracket";
+  else if (!VALID_ID_RE.test(id)) reason = "bad-id";
+  else if (rawHeight !== undefined && !/^\d+$/.test(rawHeight)) reason = "bad-height";
+
+  return {
+    raw: match[0],
+    start,
+    end: start + match[0].length,
+    status: reason ? "invalid" : "valid",
+    kind: kindValue as "image" | "prompt",
+    id,
+    height: rawHeight === undefined ? null : clampImageHeight(Number(rawHeight)),
+    reason,
+  };
+}
+
+/** 兼容旧调用：返回坏引用原文，合法引用返回 null。 */
+export function matchMalformedNoteRef(content: string, start: number): string | null {
+  const token = scanNoteRef(content, start);
+  return token?.status === "invalid" ? token.raw : null;
+}
+
+export const NOTE_REF_ERROR_LABELS: Record<NoteRefReason, string> = {
+  "bad-open-bracket": "引用格式错误：缺少左中括号",
+  "bad-close-bracket": "引用格式错误：缺少右中括号",
+  "bad-id": "引用格式错误：引用 id 无效",
+  "bad-height": "引用格式错误：图像高度无效",
+};
 
 export interface NoteRefs {
   imageIds: string[];

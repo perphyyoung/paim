@@ -12,6 +12,7 @@ import {
   matchMalformedNoteRef,
   noteDisplayTitle,
   reorderNoteRefs,
+  scanNoteRef,
   setImageGroupHeight,
   type NotePickerItem,
 } from "./noteMarkdown";
@@ -161,8 +162,8 @@ describe("matchMalformedNoteRef", () => {
     expect(matchMalformedNoteRef("A [[paim:image:i1] B", 2)).toBe("[[paim:image:i1]");
   });
 
-  it("收编错误 kind / 非法 id / 非法高度", () => {
-    expect(matchMalformedNoteRef("[[paim:bad:i1]]", 0)).toBe("[[paim:bad:i1]]");
+  it("错误 kind 不识别，非法 id / 高度仍收编", () => {
+    expect(matchMalformedNoteRef("[[paim:bad:i1]]", 0)).toBeNull();
     expect(matchMalformedNoteRef("[[paim:image:i-1]]", 0)).toBe("[[paim:image:i-1]]");
     expect(matchMalformedNoteRef("[[paim:image:i1?h=x]]", 0)).toBe("[[paim:image:i1?h=x]]");
   });
@@ -176,6 +177,26 @@ describe("matchMalformedNoteRef", () => {
   it("合法引用与非 paim 前缀不收编", () => {
     expect(matchMalformedNoteRef("[[paim:image:i1]]", 0)).toBeNull();
     expect(matchMalformedNoteRef("[[other:x]]", 0)).toBeNull();
+  });
+});
+
+describe("scanNoteRef", () => {
+  it("只识别 paim:image / paim:prompt", () => {
+    expect(scanNoteRef("[[paim:image:i1]]", 0)?.status).toBe("valid");
+    expect(scanNoteRef("[[paim:prompt:p1]]", 0)?.status).toBe("valid");
+    expect(scanNoteRef("[[paim:other:i1]]", 0)).toBeNull();
+    expect(scanNoteRef("[[paimimage:i1]]", 0)).toBeNull();
+  });
+
+  it("中括号异常给出具体原因", () => {
+    expect(scanNoteRef("[paim:image:i1]]", 0)?.reason).toBe("bad-open-bracket");
+    expect(scanNoteRef("paim:prompt:p1]", 0)?.reason).toBe("bad-open-bracket");
+    expect(scanNoteRef("[[paim:image:i1]", 0)?.reason).toBe("bad-close-bracket");
+  });
+
+  it("id 与高度异常保留原因", () => {
+    expect(scanNoteRef("[[paim:image:i-1]]", 0)?.reason).toBe("bad-id");
+    expect(scanNoteRef("[[paim:image:i1?h=x]]", 0)?.reason).toBe("bad-height");
   });
 });
 

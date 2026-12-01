@@ -32,6 +32,6 @@ test("删除笔记后可从回收站恢复", async ({ page }) => {
   await expect(trash).toBeHidden();
 
   await openNoteRow(page, title);
-  const detail = page.getByRole("region", { name: "笔记详情", exact: true });
-  await expect(detail.getByText("待删除正文", { exact: true })).toBeVisible();
+  const preview = page.getByRole("region", { name: "Markdown 预览", exact: true });
+  await expect(preview.getByText("待删除正文", { exact: true })).toBeVisible();
 });

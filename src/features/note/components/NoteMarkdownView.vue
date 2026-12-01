@@ -768,28 +768,13 @@ function onClick(event: MouseEvent) {
 }
 
 .note-md :deep(.note-invalid-ref) {
-  display: inline-flex;
-  align-items: center;
   max-inline-size: 100%;
-  border: 1px dashed #f59e0b;
-  border-radius: 6px;
-  padding: 0.08em 0.4em;
-  color: #fbbf24;
-  background: rgb(245 158 11 / 0.08);
+  color: #fca5a5;
+  background: rgb(239 68 68 / 0.16);
+  text-decoration: underline wavy #f87171;
+  text-decoration-skip-ink: none;
+  text-underline-offset: 3px;
   overflow-wrap: anywhere;
-}
-
-.note-md :deep(.note-invalid-ref-mark) {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  inline-size: 1.1em;
-  block-size: 1.1em;
-  margin-inline-end: 0.35em;
-  border: 1px solid currentcolor;
-  border-radius: 9999px;
-  font-size: 0.8em;
-  font-weight: 700;
 }
 
 .note-md :deep(.note-render-failed) {

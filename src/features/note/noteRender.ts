@@ -8,12 +8,7 @@
  */
 import DOMPurify from "dompurify";
 import MarkdownIt, { type Token } from "markdown-it";
-import {
-  clampImageHeight,
-  getImageOccurrences,
-  matchMalformedNoteRef,
-  NOTE_REF_AT_RE,
-} from "./noteMarkdown";
+import { getImageOccurrences, NOTE_REF_ERROR_LABELS, scanNoteRef } from "./noteMarkdown";
 
 export interface NoteImageRenderRef {
   id: string;
@@ -99,40 +94,34 @@ function resizeImageButton(
 
 // 必须在 text 之前识别，否则 `[[...]]` 会被普通文本规则吃掉。
 md.inline.ruler.before("text", "paim_ref", (state, silent) => {
-  if (state.src.charCodeAt(state.pos) !== 0x5b || state.src.charCodeAt(state.pos + 1) !== 0x5b) {
-    return false;
-  }
-  const match = state.src.slice(state.pos).match(NOTE_REF_AT_RE);
-  if (!match) {
-    const malformed = matchMalformedNoteRef(state.src, state.pos);
-    if (!malformed) return false;
-    if (silent) return true;
+  const ref = scanNoteRef(state.src, state.pos);
+  if (!ref) return false;
+  if (silent) return true;
+
+  if (ref.status === "invalid") {
     const invalid = state.push("paim_invalid_ref", "", 0);
-    invalid.meta = { raw: malformed };
-    state.pos += malformed.length;
+    invalid.meta = { raw: ref.raw, reason: ref.reason };
+    state.pos = ref.end;
     return true;
   }
-  if (silent) return true;
+
   const token = state.push("paim_ref", "", 0);
-  const kind = match[1] === "image" ? "image" : "prompt";
   const env = (state as unknown as { env: NoteRenderInternalEnv }).env;
   const index = env.refIndex++;
-  if (kind === "image") {
+  if (ref.kind === "image") {
     const occurrence = env.imageOccurrence++;
-    const rawHeight = match[3] === undefined ? null : Number(match[3]);
     token.meta = {
-      kind,
-      id: match[2],
+      kind: ref.kind,
+      id: ref.id,
       index,
       occurrence,
       run: env.imageRuns[occurrence] ?? `img-run-${occurrence}`,
-      height:
-        rawHeight === null || !Number.isFinite(rawHeight) ? null : clampImageHeight(rawHeight),
+      height: ref.height,
     };
   } else {
-    token.meta = { kind, id: match[2], index };
+    token.meta = { kind: ref.kind, id: ref.id, index };
   }
-  state.pos += match[0].length;
+  state.pos = ref.end;
   return true;
 });
 
@@ -198,8 +187,12 @@ md.renderer.rules.paim_ref = (tokens, idx, options, env) => {
 };
 
 md.renderer.rules.paim_invalid_ref = (tokens, idx) => {
-  const raw = (tokens[idx].meta as { raw?: string } | undefined)?.raw ?? "";
-  return `<span class="note-invalid-ref" data-note-invalid-ref title="引用格式不完整"><span class="note-invalid-ref-mark" aria-hidden="true">!</span>${escapeHtml(raw)}</span>`;
+  const meta = tokens[idx].meta as
+    | { raw?: string; reason?: keyof typeof NOTE_REF_ERROR_LABELS }
+    | undefined;
+  const raw = meta?.raw ?? "";
+  const reason = meta?.reason ? NOTE_REF_ERROR_LABELS[meta.reason] : "引用格式错误";
+  return `<span class="note-invalid-ref" data-note-invalid-ref title="${reason}">${escapeHtml(raw)}</span>`;
 };
 
 /** 渲染并清洗。调用方把结果交给 `v-html`。 */
