@@ -25,7 +25,8 @@ const emit = defineEmits<{
   (e: "confirm", items: NotePickerItem[]): void;
 }>();
 
-const PAGE_SIZE = 100;
+/// 引用选择器只展示第一页，显式上限 100 条；不提供加载更多。
+const PICKER_LIMIT = 100;
 const tab = ref<"image" | "prompt">("image");
 const dataDir = ref("");
 
@@ -84,10 +85,10 @@ const query = usePickerQuery({
   },
 });
 
-function listQuery(offset: number): ListQuery {
+function listQuery(): ListQuery {
   return {
-    offset,
-    limit: PAGE_SIZE,
+    offset: 0,
+    limit: PICKER_LIMIT,
     search: query.keyword.value.trim(),
     search_mode: "Substring",
     tags: query.tag.value ? [query.tag.value] : [],
@@ -115,57 +116,56 @@ async function ensureDataDir(): Promise<void> {
   }
 }
 
-async function loadPromptThumbs(ids: string[], my: number, reset: boolean): Promise<void> {
+async function loadPromptThumbs(ids: string[], my: number): Promise<void> {
   if (ids.length === 0) return;
   await ensureDataDir();
   if (my !== promptSeq) return;
   try {
     const raw = await commands.getPromptThumbs(ids);
     if (my !== promptSeq) return;
-    const next = reset ? {} : { ...promptThumbs.value };
+    const next: Record<string, string> = {};
     for (const [id, relPath] of Object.entries(raw)) {
       next[id] = relativePathToAssetUrl(dataDir.value, relPath);
     }
     promptThumbs.value = next;
   } catch {
-    if (my === promptSeq && reset) promptThumbs.value = {};
+    if (my === promptSeq) promptThumbs.value = {};
   }
 }
 
-async function loadImages(reset: boolean) {
+async function loadImages() {
   if (imageLoading.value) return;
   const my = ++imageSeq;
   imageLoading.value = true;
   try {
-    const result = await commands.listImagesPage(listQuery(reset ? 0 : imageItems.value.length));
+    const result = await commands.listImagesPage(listQuery());
     if (my !== imageSeq) return;
-    imageItems.value = reset ? result.items : [...imageItems.value, ...result.items];
+    imageItems.value = result.items;
     imageTotal.value = result.total;
   } catch {
-    imageItems.value = reset ? [] : imageItems.value;
-    imageTotal.value = reset ? 0 : imageTotal.value;
+    imageItems.value = [];
+    imageTotal.value = 0;
   } finally {
     if (my === imageSeq) imageLoading.value = false;
   }
 }
 
-async function loadPrompts(reset: boolean) {
+async function loadPrompts() {
   if (promptLoading.value) return;
   const my = ++promptSeq;
   promptLoading.value = true;
   try {
-    const result = await commands.listPromptsPage(listQuery(reset ? 0 : promptItems.value.length));
+    const result = await commands.listPromptsPage(listQuery());
     if (my !== promptSeq) return;
-    promptItems.value = reset ? result.items : [...promptItems.value, ...result.items];
+    promptItems.value = result.items;
     promptTotal.value = result.total;
     void loadPromptThumbs(
       result.items.map((item) => item.id),
       my,
-      reset,
     );
   } catch {
-    promptItems.value = reset ? [] : promptItems.value;
-    promptTotal.value = reset ? 0 : promptTotal.value;
+    promptItems.value = [];
+    promptTotal.value = 0;
   } finally {
     if (my === promptSeq) promptLoading.value = false;
   }
@@ -181,8 +181,8 @@ async function loadTags() {
 }
 
 function reloadActive() {
-  if (tab.value === "image") void loadImages(true);
-  else void loadPrompts(true);
+  if (tab.value === "image") void loadImages();
+  else void loadPrompts();
 }
 
 function switchTab(next: "image" | "prompt") {
@@ -200,7 +200,7 @@ function switchTab(next: "image" | "prompt") {
 
   switchingTab = false;
   void loadTags();
-  void (next === "image" ? loadImages(true) : loadPrompts(true));
+  void (next === "image" ? loadImages() : loadPrompts());
 }
 
 const views = computed<PickerView[]>(() => {
@@ -307,7 +307,7 @@ watch(
     promptTotal.value = 0;
     void (async () => {
       await ensureDataDir();
-      void loadImages(true);
+      void loadImages();
       void loadTags();
     })();
   },

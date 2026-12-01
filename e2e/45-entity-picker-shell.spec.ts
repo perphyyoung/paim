@@ -9,6 +9,7 @@ import {
   createNoteViaUI,
   gotoNotesPage,
   invokeCommand,
+  seedPrompts,
   test,
   writePng,
 } from "./e2e-helpers";
@@ -71,4 +72,21 @@ test("实体选择器：笔记引用标签过滤与页签筛选隔离", async ({
   ]);
   await promptSort.selectOption("title");
   await expect(promptSort).toHaveValue("title");
+});
+
+test("实体选择器：提示词页签最多展示 100 条", async ({ page }) => {
+  const stamp = Date.now();
+  await seedPrompts(
+    page,
+    Array.from({ length: 101 }, (_, i) => `e2e 引用上限 ${stamp}-${i}`),
+  );
+  await gotoNotesPage(page);
+  await createNoteViaUI(page, `e2e 引用上限笔记 ${stamp}`, "正文");
+
+  await page.getByRole("button", { name: "添加引用", exact: true }).click();
+  const picker = page.getByRole("dialog", { name: "选择引用", exact: true });
+  await picker.getByRole("button", { name: "提示词", exact: true }).click();
+
+  await expect(picker.getByRole("listitem")).toHaveCount(100);
+  await expect(picker.getByRole("button", { name: "加载更多", exact: true })).toHaveCount(0);
 });
