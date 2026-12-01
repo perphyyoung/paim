@@ -17,7 +17,7 @@ const props = withDefaults(
     open: boolean;
     z?: number;
   }>(),
-  { z: ModalZ.noteReferencePicker },
+  { z: ModalZ.baseModal },
 );
 
 const emit = defineEmits<{
@@ -333,7 +333,6 @@ watch(
     :sort-by="query.sortBy.value"
     :desc="query.desc.value"
     :z-index="z"
-    :filter-panel-z-index="ModalZ.noteReferencePickerChild"
     @close="close"
     @confirm="confirm"
     @toggle="toggle"
