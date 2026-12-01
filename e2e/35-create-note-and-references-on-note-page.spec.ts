@@ -32,6 +32,10 @@ test("新建笔记并引用图像与提示词", async ({ page, app }) => {
   );
   expect(imageIds, "应上传两张图像").toHaveLength(2);
   const promptId = await findPromptIdByContent(page, createdPrompt);
+  const extraPrompt = await invokeCommand<{ id: string }>(page, "create_prompt", {
+    content: `e2e 无首图提示词 ${Date.now()}`,
+    title: null,
+  });
   e2eLog.info(`[step] 已准备两张图像 ${imageIds.join(" / ")} / 提示词 ${promptId}`);
 
   await gotoNotesPage(page);
@@ -47,7 +51,26 @@ test("新建笔记并引用图像与提示词", async ({ page, app }) => {
     await picker.getByRole("button", { name: `选择图像 ${fileName}`, exact: true }).click();
   }
   await picker.getByRole("button", { name: "提示词", exact: true }).click();
-  await picker.getByRole("button", { name: `选择提示词 ${promptId}`, exact: true }).click();
+  const pickerPromptCard = picker.getByRole("button", {
+    name: `选择提示词 ${promptId}`,
+    exact: true,
+  });
+  const extraPromptCard = picker.getByRole("button", {
+    name: `选择提示词 ${extraPrompt.id}`,
+    exact: true,
+  });
+  await expect(pickerPromptCard).toBeVisible();
+  await expect(extraPromptCard).toBeVisible();
+  await expect(
+    pickerPromptCard.getByRole("img", { name: `${promptId} 的首图`, exact: true }),
+  ).toBeVisible();
+  // 顺序本身是要断言的语义：两张提示词卡片应在同一行，分别占两列。
+  const promptBox = (await pickerPromptCard.boundingBox())!;
+  const extraPromptBox = (await extraPromptCard.boundingBox())!;
+  expect(Math.abs(promptBox.y - extraPromptBox.y)).toBeLessThan(4);
+  expect(Math.abs(promptBox.x - extraPromptBox.x)).toBeGreaterThan(promptBox.width / 2);
+
+  await pickerPromptCard.click();
   await picker.getByRole("button", { name: "插入引用", exact: true }).click();
   await expect(picker).toBeHidden();
 

@@ -33,6 +33,7 @@ const imageLoading = ref(false);
 const promptItems = ref<PromptCard[]>([]);
 const promptTotal = ref(0);
 const promptLoading = ref(false);
+const promptThumbs = ref<Record<string, string>>({});
 
 const selected = ref<Map<string, NotePickerItem>>(new Map());
 const selectedCount = computed(() => selected.value.size);
@@ -57,6 +58,36 @@ function query(offset: number): ListQuery {
 
 function thumbUrl(card: ImageCard): string {
   return card.thumbnail_path ? relativePathToAssetUrl(dataDir.value, card.thumbnail_path) : "";
+}
+
+function promptThumbUrl(id: string): string {
+  return promptThumbs.value[id] ?? "";
+}
+
+async function ensureDataDir(): Promise<void> {
+  if (dataDir.value) return;
+  try {
+    dataDir.value = await commands.getDataDir();
+  } catch {
+    dataDir.value = "";
+  }
+}
+
+async function loadPromptThumbs(ids: string[], my: number, reset: boolean): Promise<void> {
+  if (ids.length === 0) return;
+  await ensureDataDir();
+  if (my !== promptSeq) return;
+  try {
+    const raw = await commands.getPromptThumbs(ids);
+    if (my !== promptSeq) return;
+    const next = reset ? {} : { ...promptThumbs.value };
+    for (const [id, relPath] of Object.entries(raw)) {
+      next[id] = relativePathToAssetUrl(dataDir.value, relPath);
+    }
+    promptThumbs.value = next;
+  } catch {
+    if (my === promptSeq && reset) promptThumbs.value = {};
+  }
 }
 
 async function loadImages(reset: boolean) {
@@ -85,6 +116,11 @@ async function loadPrompts(reset: boolean) {
     if (my !== promptSeq) return;
     promptItems.value = reset ? result.items : [...promptItems.value, ...result.items];
     promptTotal.value = result.total;
+    void loadPromptThumbs(
+      result.items.map((item) => item.id),
+      my,
+      reset,
+    );
   } catch {
     promptItems.value = reset ? [] : promptItems.value;
     promptTotal.value = reset ? 0 : promptTotal.value;
@@ -155,16 +191,11 @@ watch(
     tab.value = "image";
     imageItems.value = [];
     promptItems.value = [];
+    promptThumbs.value = {};
     imageTotal.value = 0;
     promptTotal.value = 0;
     void (async () => {
-      if (!dataDir.value) {
-        try {
-          dataDir.value = await commands.getDataDir();
-        } catch {
-          dataDir.value = "";
-        }
-      }
+      await ensureDataDir();
       void loadImages(true);
     })();
   },
@@ -303,12 +334,12 @@ watch(keyword, () => {
             <div v-else-if="promptItems.length === 0" class="p-6 text-center text-sm text-gray-500">
               没有可引用的提示词
             </div>
-            <div v-else class="flex flex-col gap-2">
+            <div v-else class="grid grid-cols-2 gap-3">
               <button
                 v-for="prompt in promptItems"
                 :key="prompt.id"
                 type="button"
-                class="relative rounded-lg border px-3 py-2 pr-8 text-left"
+                class="relative flex min-w-0 items-center gap-3 rounded-lg border px-3 py-2 pr-8 text-left"
                 :class="
                   isPromptSelected(prompt.id)
                     ? 'border-blue-500 ring-2 ring-blue-500/60'
@@ -318,12 +349,22 @@ watch(keyword, () => {
                 :aria-pressed="isPromptSelected(prompt.id)"
                 @click="selectPrompt(prompt)"
               >
-                <p class="truncate text-sm font-medium text-gray-100">
-                  {{ noteDisplayTitle(prompt) }}
-                </p>
-                <p class="mt-1 line-clamp-2 whitespace-pre-wrap text-xs text-gray-400">
-                  {{ prompt.content }}
-                </p>
+                <img
+                  v-if="promptThumbUrl(prompt.id)"
+                  :src="promptThumbUrl(prompt.id)"
+                  :alt="`${noteDisplayTitle(prompt)} 的首图`"
+                  class="h-16 w-16 shrink-0 rounded object-cover"
+                  decoding="async"
+                />
+                <div v-else class="h-16 w-16 shrink-0 rounded bg-gray-900" aria-hidden="true"></div>
+                <div class="min-w-0 flex-1">
+                  <p class="truncate text-sm font-medium text-gray-100">
+                    {{ noteDisplayTitle(prompt) }}
+                  </p>
+                  <p class="mt-1 line-clamp-2 whitespace-pre-wrap text-xs text-gray-400">
+                    {{ prompt.content }}
+                  </p>
+                </div>
                 <span
                   v-if="isPromptSelected(prompt.id)"
                   class="absolute right-2 top-2 flex h-5 w-5 items-center justify-center rounded-full bg-blue-600 text-[10px] font-semibold text-white"
