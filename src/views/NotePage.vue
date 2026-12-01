@@ -41,6 +41,7 @@ import {
   buildNoteRefBlock,
   clampImageHeight,
   getImageGroupHeight,
+  getNoteRefOccurrences,
   IMAGE_HEIGHT,
   insertNoteRefBlockAtCursor,
   noteDisplayTitle,
@@ -637,6 +638,18 @@ function onReorderRef({ from, to }: { from: number; to: number }) {
   if (!editing.value) return;
   const next = reorderNoteRefs(draftContent.value, from, to);
   if (next !== draftContent.value) draftContent.value = next;
+}
+
+async function onSelectRef({ index }: { index: number }) {
+  if (!editing.value || editView.value !== "split") return;
+  const ref = getNoteRefOccurrences(draftContent.value)[index];
+  if (!ref) return;
+  await nextTick();
+  const textarea = textareaEl.value;
+  if (!textarea) return;
+  textarea.focus({ preventScroll: true });
+  textarea.setSelectionRange(ref.start, ref.end);
+  scrollTextareaToCaret(textarea, ref.end);
 }
 
 function onMissing(message: string) {
@@ -1381,10 +1394,12 @@ onUnmounted(() => {
                     :images="imageRefs"
                     :prompts="promptRefs"
                     reorderable
+                    source-linked
                     @open-image="openImage"
                     @open-prompt="openPrompt"
                     @resize-image="openImageHeightPanel"
                     @reorder-ref="onReorderRef"
+                    @select-ref="onSelectRef"
                     @missing="onMissing"
                   />
                 </div>

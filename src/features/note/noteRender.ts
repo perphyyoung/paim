@@ -27,6 +27,7 @@ export interface NotePromptRenderRef {
 export interface NoteRenderEnv {
   images: Record<string, NoteImageRenderRef>;
   prompts: Record<string, NotePromptRenderRef>;
+  sourceLinked?: boolean;
 }
 
 export interface NoteImageResizeRequest {
@@ -74,6 +75,11 @@ function openDetailButton(kind: "image" | "prompt", id: string, name: string): s
 
 function dragHandle(index: number, label: string): string {
   return `<button type="button" class="note-ref-open note-ref-drag" data-note-ref-drag="${index}" aria-label="调整排序：${escapeHtml(label)}" aria-pressed="false" title="拖拽排序"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="9" cy="6" r="1"/><circle cx="15" cy="6" r="1"/><circle cx="9" cy="12" r="1"/><circle cx="15" cy="12" r="1"/><circle cx="9" cy="18" r="1"/><circle cx="15" cy="18" r="1"/></svg></button>`;
+}
+
+function locateSourceButton(index: number, label: string, enabled: boolean): string {
+  if (!enabled) return "";
+  return `<button type="button" class="note-ref-open note-ref-locate" data-note-locate-ref="${index}" aria-label="在源码中定位：${escapeHtml(label)}" title="在源码中定位"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h10M4 18h7"/></svg></button>`;
 }
 
 function resizeImageButton(
@@ -169,6 +175,7 @@ md.renderer.rules.paim_ref = (tokens, idx, options, env) => {
     const controls =
       dragHandle(meta.index, ref.file_name) +
       resizeImageButton(meta.id, ref.file_name, occurrence, run, height) +
+      locateSourceButton(meta.index, ref.file_name, !!refEnv.sourceLinked) +
       openDetailButton("image", meta.id, ref.file_name);
     return `<span class="note-image-card" data-note-ref-index="${meta.index}" data-note-ref-kind="image"><img src="${escapeHtml(ref.src)}" alt="${escapeHtml(ref.file_name)}" class="note-image" loading="lazy" decoding="async"${style}>${controls}</span>`;
   }
@@ -176,7 +183,7 @@ md.renderer.rules.paim_ref = (tokens, idx, options, env) => {
   if (!ref || ref.is_deleted) return '<span class="note-missing">提示词已删除</span>';
   const label = ref.title.trim() || "提示词";
   const content = ref.content.trim() || "（空）";
-  return `<article class="note-prompt-card" data-note-ref-index="${meta.index}" data-note-ref-kind="prompt"><h4>${escapeHtml(label)}</h4><p>${escapeHtml(content)}</p>${dragHandle(meta.index, label)}${openDetailButton("prompt", meta.id, label)}</article>`;
+  return `<article class="note-prompt-card" data-note-ref-index="${meta.index}" data-note-ref-kind="prompt"><h4>${escapeHtml(label)}</h4><p>${escapeHtml(content)}</p>${dragHandle(meta.index, label)}${locateSourceButton(meta.index, label, !!refEnv.sourceLinked)}${openDetailButton("prompt", meta.id, label)}</article>`;
 };
 
 /** 渲染并清洗。调用方把结果交给 `v-html`。 */
@@ -199,6 +206,7 @@ export function renderNoteMarkdown(content: string, env: NoteRenderEnv): string 
       "data-note-ref-index",
       "data-note-ref-kind",
       "data-note-ref-drag",
+      "data-note-locate-ref",
       "loading",
       "decoding",
     ],

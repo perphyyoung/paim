@@ -16,6 +16,7 @@ const props = defineProps<{
   images: Record<string, NoteImageRenderRef>;
   prompts: Record<string, NotePromptRenderRef>;
   reorderable?: boolean;
+  sourceLinked?: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -23,11 +24,16 @@ const emit = defineEmits<{
   (e: "open-prompt", id: string): void;
   (e: "resize-image", request: NoteImageResizeRequest): void;
   (e: "reorder-ref", payload: { from: number; to: number }): void;
+  (e: "select-ref", payload: { index: number }): void;
   (e: "missing", message: string): void;
 }>();
 
 const html = computed(() =>
-  renderNoteMarkdown(props.content, { images: props.images, prompts: props.prompts }),
+  renderNoteMarkdown(props.content, {
+    images: props.images,
+    prompts: props.prompts,
+    sourceLinked: props.sourceLinked,
+  }),
 );
 const rootEl = ref<HTMLElement | null>(null);
 const status = ref("");
@@ -56,6 +62,7 @@ interface KeyboardState {
 let drag: DragState | null = null;
 let keyboard: KeyboardState | null = null;
 let pendingFocusIndex: number | null = null;
+let locatedTimer: ReturnType<typeof setTimeout> | undefined;
 
 function cards(): HTMLElement[] {
   return Array.from(rootEl.value?.querySelectorAll<HTMLElement>("[data-note-ref-index]") ?? []);
@@ -303,6 +310,18 @@ function commitReorder(from: number, to: number, handle: HTMLElement): void {
   emit("reorder-ref", { from, to });
 }
 
+function locateSource(index: number, label: string): void {
+  if (!props.sourceLinked || !Number.isInteger(index)) return;
+  const items = cards();
+  for (const card of items) card.classList.remove("is-source-located");
+  const card = items[index];
+  card?.classList.add("is-source-located");
+  if (locatedTimer) clearTimeout(locatedTimer);
+  locatedTimer = setTimeout(() => card?.classList.remove("is-source-located"), 1200);
+  status.value = `已在源码中定位：${label}`;
+  emit("select-ref", { index });
+}
+
 function focusRef(index: number): void {
   const handle = rootEl.value?.querySelector<HTMLElement>(`[data-note-ref-drag="${index}"]`);
   handle?.focus({ preventScroll: true });
@@ -322,12 +341,21 @@ watch(
 onBeforeUnmount(() => {
   if (drag) finishDrag(false);
   clearKeyboardState();
+  if (locatedTimer) clearTimeout(locatedTimer);
 });
 
 function onClick(event: MouseEvent) {
   const target = event.target as HTMLElement | null;
   if (!target) return;
   if (target.closest("[data-note-ref-drag]")) return;
+  const locateButton = target.closest<HTMLElement>("[data-note-locate-ref]");
+  if (locateButton) {
+    locateSource(
+      Number(locateButton.dataset.noteLocateRef),
+      (locateButton.getAttribute("aria-label") ?? "引用").replace(/^在源码中定位：/, ""),
+    );
+    return;
+  }
   const resizeButton = target.closest<HTMLElement>("[data-note-resize-image]");
   if (resizeButton) {
     const rect = resizeButton.getBoundingClientRect();
@@ -351,6 +379,15 @@ function onClick(event: MouseEvent) {
     emit("open-prompt", promptButton.dataset.noteOpenPrompt ?? "");
     return;
   }
+  const card = target.closest<HTMLElement>("[data-note-ref-index]");
+  if (props.sourceLinked && card) {
+    const locateButtonInCard = card.querySelector<HTMLElement>("[data-note-locate-ref]");
+    locateSource(
+      Number(card.dataset.noteRefIndex),
+      (locateButtonInCard?.getAttribute("aria-label") ?? "引用").replace(/^在源码中定位：/, ""),
+    );
+    return;
+  }
   if (target.closest("a")) event.preventDefault();
 }
 </script>
@@ -359,7 +396,7 @@ function onClick(event: MouseEvent) {
   <div
     ref="rootEl"
     class="note-md"
-    :class="{ 'is-reorderable': reorderable }"
+    :class="{ 'is-reorderable': reorderable, 'is-source-linked': sourceLinked }"
     @click="onClick"
     @pointerdown="onPointerDown"
     @keydown="onKeyboardKeydown"
@@ -593,6 +630,37 @@ function onClick(event: MouseEvent) {
 .note-md :deep(.note-ref-drag svg) {
   inline-size: 1em;
   block-size: 1em;
+}
+
+.note-md :deep(.note-ref-locate) {
+  left: 0.5rem;
+  right: auto;
+  top: auto;
+  bottom: 0.5rem;
+}
+
+.note-md :deep(.note-ref-locate svg) {
+  inline-size: 1em;
+  block-size: 1em;
+}
+
+.note-md.is-source-linked :deep(.note-ref-locate) {
+  opacity: 0;
+  pointer-events: auto;
+}
+
+.note-md.is-source-linked :deep(span.note-image-card:hover .note-ref-locate),
+.note-md.is-source-linked :deep(.note-prompt-card:hover .note-ref-locate),
+.note-md.is-source-linked :deep(span.note-image-card:focus-within .note-ref-locate),
+.note-md.is-source-linked :deep(.note-prompt-card:focus-within .note-ref-locate),
+.note-md.is-source-linked :deep(.note-ref-locate:focus-visible) {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.note-md :deep(.is-source-located) {
+  outline: 2px solid #60a5fa;
+  outline-offset: 2px;
 }
 
 .note-md.is-reorderable :deep(.note-ref-drag) {
