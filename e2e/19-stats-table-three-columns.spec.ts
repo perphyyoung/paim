@@ -4,7 +4,8 @@
  * 单表三列：统计项 / 提示词 / 图像；行分三段——① 非特殊标签 ② 两域同名的特殊标签 ③ 仅某一域有的特殊标签。
  * 段 ① ② 两域逐行对应（这是「同名项同一高度」的实现方式）；段 ③ 缺的一侧渲染 `-`。
  * 这里断言的是表格语义（列头、行序、`-` 的含义），不是像素级对齐——同一 `<tr>` 天然同高。
- * 统计弹窗重做后保留单表语义，并补表格容器 region / 表头 / 行头的无障碍语义。
+ * 统计弹窗有两张表：单列「笔记统计」表 + 双域三列表格。
+ * 断言的是表格语义（列头、行序、`-` 的含义），不依赖并排 / 堆叠布局。
  */
 import { expect } from "@playwright/test";
 import { test } from "./e2e-helpers";
@@ -31,16 +32,28 @@ const EXPECTED_ORDER = [
 const PROMPT_ONLY = ["多图", "无图", "单语"];
 /// 仅图像域有的特殊标签（提示词列应为 `-`）
 const IMAGE_ONLY = ["未引", "多引"];
+const NOTE_STATS = ["总数", "回收站", "有图像引用", "有提示词引用", "无引用"];
 
 test("统计弹窗：三列表格，名称列按三段排序，本域无此项的格子为 -", async ({ page }) => {
   await page.getByTitle("统计", { exact: true }).click();
   const stats = page.getByRole("dialog", { name: "数据统计" });
   await expect(stats).toBeVisible();
-  const table = stats.getByRole("table");
+  const table = stats.getByRole("table", { name: "基础与特殊标签统计", exact: true });
   await expect(table).toBeVisible();
   await expect(stats.getByRole("region", { name: "统计表格", exact: true })).toBeVisible();
   await expect(table).toHaveAccessibleName("基础与特殊标签统计");
-  e2eLog.info("[step] 统计弹窗已打开");
+  await expect(stats.getByText("笔记", { exact: true })).toBeVisible();
+  const noteStats = stats.getByRole("group", { name: "笔记统计", exact: true });
+  await expect(noteStats).toBeVisible();
+  const noteTable = noteStats.getByRole("table", { name: "笔记统计", exact: true });
+  await expect(noteTable.getByRole("columnheader")).toHaveText(["统计项"]);
+  const noteRows = noteTable.getByRole("row");
+  await expect(noteRows).toHaveCount(NOTE_STATS.length + 1);
+  for (const [i, label] of NOTE_STATS.entries()) {
+    await expect(noteRows.nth(i + 1).getByRole("cell")).toContainText(label);
+    await expect(noteRows.nth(i + 1).getByRole("cell")).toContainText("0");
+  }
+  e2eLog.info("[step] 统计弹窗已打开，笔记统计单列表可见");
 
   await expect(table.getByRole("columnheader")).toHaveText(["统计项", "提示词", "图像"]);
 

@@ -401,7 +401,8 @@ showToast(message, type?, duration?); // type 默认 "info"；duration 缺省按
 ## 十、统计弹窗
 
 - `StatsModal` 每次打开实时查询 `get_statistics`，不缓存；标题区说明「实时读取」，关闭按钮 32×32 且支持 Esc / 点击遮罩关闭，打开时聚焦关闭按钮，关闭后把焦点还给原触发元素。
-- 顶部用两张汇总卡展示提示词 / 图像总数，数字用等宽数字；下方保留单张语义化三列表格（`统计项` / `提示词` / `图像`），首列用 `th[scope=row]`，表格带 caption，滚动容器 `role="region"` + `aria-label="统计表格"` + `tabindex="0"`。
+- 顶部用三张汇总卡展示笔记 / 提示词 / 图像未删除记录数，数字用等宽数字；中部是独立的「笔记统计」区，用 `role="group"` + 单列 `<table>` 展示总数（含回收站）、回收站、有图像引用、有提示词引用、无引用，每行左侧标签、右侧数字；右侧保留双域三列表格（`统计项` / `提示词` / `图像`），首列用 `th[scope=row]`，表格带 caption，滚动容器 `role="region"` + `aria-label="统计表格"` + `tabindex="0"`。
 - 表头纵向 sticky，行头横向 sticky；分组末行用较亮分隔线，共用项两侧都有数字，缺项格显示 `-` 并在弹窗底部解释含义。提示词列用紫色、图像列用蓝色，颜色只辅助区分域，数值本身仍靠列头与表头语义表达。
+- 汇总卡与中部内容区共用三列栅格：汇总卡三张各占一列；弹窗容器 ≥40rem 时笔记统计表单列占第一列、主统计表占后两列，外框与汇总卡左右边界对齐；窄容器时两块内容垂直堆叠。主表用 `fit-content` + `margin-inline: auto` 在自身容器内左右居中，数值列右对齐，减少空白。
 - 表格容器用 `container-type: inline-size`；窄于 28rem 时表头隐藏、每行转为两列卡片，单元格用 `::before` 注入「提示词 / 图像」标签，缺项格不加标签，避免读屏重复。
 - hover 仅在 `@media (hover: hover)` 生效，transition 仅在 `prefers-reduced-motion: no-preference` 生效；粗指针下关闭按钮扩大到 44×44。

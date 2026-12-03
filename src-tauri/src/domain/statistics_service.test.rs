@@ -149,10 +149,88 @@ fn statistics_counts_with_trash_edges() {
 }
 
 #[test]
+fn statistics_note_refs_follow_redirects_and_skip_deleted() {
+    let (_dir, bk) = setup();
+    let conn = bk.0.lock().unwrap();
+
+    // 有效目标：i1 / p1
+    conn.execute(
+        "INSERT INTO images(id, file_name, stored_name, relative_path) VALUES ('i1', 'a.png', 's1', 'x1')",
+        [],
+    )
+    .unwrap();
+    conn.execute(
+        "INSERT INTO prompts(id, title, content) VALUES ('p1', 't1', 'c1')",
+        [],
+    )
+    .unwrap();
+
+    // 软删目标：i2 / p2 沿 redirect 指向 i1 / p1；i3 / p3 无 redirect
+    for (id, stored) in [("i2", "s2"), ("i3", "s3")] {
+        conn.execute(
+            "INSERT INTO images(id, file_name, stored_name, relative_path, is_deleted) VALUES (?1, 'a.png', ?2, 'x', 1)",
+            rusqlite::params![id, stored],
+        )
+        .unwrap();
+    }
+    for (id, title) in [("p2", "t2"), ("p3", "t3")] {
+        conn.execute(
+            "INSERT INTO prompts(id, title, content, is_deleted) VALUES (?1, ?2, 'c', 1)",
+            rusqlite::params![id, title],
+        )
+        .unwrap();
+    }
+    conn.execute(
+        "INSERT INTO entity_redirects(from_kind, from_id, to_kind, to_id) VALUES
+         ('image', 'i2', 'image', 'i1'), ('prompt', 'p2', 'prompt', 'p1')",
+        [],
+    )
+    .unwrap();
+
+    // n1：直引有效目标；n2：经 redirect 引有效目标；n3：软删目标且无 redirect；n4：回收站
+    for id in ["n1", "n2", "n3", "n4"] {
+        conn.execute(
+            "INSERT INTO notes(id, title, content_md, plain_text) VALUES (?1, ?2, '', '')",
+            rusqlite::params![id, id],
+        )
+        .unwrap();
+    }
+    conn.execute(
+        "UPDATE notes SET is_deleted = 1, deleted_at = '2026-09-08T00:00:00.000Z' WHERE id = 'n4'",
+        [],
+    )
+    .unwrap();
+    conn.execute(
+        "INSERT INTO note_image_relations(note_id, image_id) VALUES
+         ('n1', 'i1'), ('n2', 'i2'), ('n3', 'i3'), ('n4', 'i1')",
+        [],
+    )
+    .unwrap();
+    conn.execute(
+        "INSERT INTO note_prompt_relations(note_id, prompt_id) VALUES
+         ('n1', 'p1'), ('n2', 'p2'), ('n3', 'p3'), ('n4', 'p1')",
+        [],
+    )
+    .unwrap();
+
+    let s = get(&conn).unwrap();
+    assert_eq!(s.total_notes, 4);
+    assert_eq!(s.deleted_notes, 1);
+    assert_eq!(s.notes_with_image_refs, 2, "i2 经 redirect 解析到 i1");
+    assert_eq!(s.notes_with_prompt_refs, 2, "p2 经 redirect 解析到 p1");
+    assert_eq!(s.notes_without_refs, 1, "n3 不算有效引用，n4 在回收站不计");
+}
+
+#[test]
 fn statistics_empty_db_returns_zeros() {
     let (_dir, bk) = setup();
     let conn = bk.0.lock().unwrap();
     let s = get(&conn).unwrap();
+    assert_eq!(s.total_notes, 0);
+    assert_eq!(s.deleted_notes, 0);
+    assert_eq!(s.notes_with_image_refs, 0);
+    assert_eq!(s.notes_with_prompt_refs, 0);
+    assert_eq!(s.notes_without_refs, 0);
     assert_eq!(s.total_prompts, 0);
     assert_eq!(s.total_images, 0);
     assert_eq!(s.total_prompt_tags, 0);

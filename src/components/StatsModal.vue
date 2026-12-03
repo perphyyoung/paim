@@ -1,8 +1,7 @@
 <script setup lang="ts">
 /**
  * StatsModal - 数据统计弹窗（侧栏「统计」入口）。
- * 每次打开实时查询；保留单张三列表格的语义（统计项 / 提示词 / 图像），
- * 视觉上加强层级、可读性和窄容器适配。
+ * 每次打开实时查询；三域汇总卡 + 双域三列表格 + 独立的笔记统计区。
  */
 import { computed, nextTick, ref, watch } from "vue";
 import { commands, type Statistics } from "@/bindings";
@@ -82,6 +81,29 @@ const statRows = computed<StatRow[]>(() => {
   if (shared.length) rows[base.length + shared.length - 1].segEnd = true;
   return rows;
 });
+
+const noteStatRows = computed(() => {
+  const s = stats.value;
+  if (!s) return [];
+  return [
+    { label: "总数", value: s.total_notes },
+    { label: "回收站", value: s.deleted_notes },
+    { label: "有图像引用", value: s.notes_with_image_refs },
+    { label: "有提示词引用", value: s.notes_with_prompt_refs },
+    { label: "无引用", value: s.notes_without_refs },
+  ];
+});
+
+const activeSummary = computed(() => {
+  const s = stats.value;
+  return s
+    ? {
+        notes: s.total_notes - s.deleted_notes,
+        prompts: s.total_prompts - s.deleted_prompts,
+        images: s.total_images - s.deleted_images,
+      }
+    : null;
+});
 </script>
 
 <template>
@@ -94,7 +116,7 @@ const statRows = computed<StatRow[]>(() => {
     >
       <div
         data-navigation-dismiss
-        class="stats-dialog flex max-h-[84vh] w-[min(38rem,92vw)] flex-col overflow-hidden rounded-xl border border-gray-700 bg-gray-800 shadow-2xl"
+        class="stats-dialog flex max-h-[84vh] w-[min(52rem,94vw)] flex-col overflow-hidden rounded-xl border border-gray-700 bg-gray-800 shadow-2xl"
         role="dialog"
         aria-modal="true"
         aria-labelledby="stats-title"
@@ -142,56 +164,79 @@ const statRows = computed<StatRow[]>(() => {
         </p>
 
         <div v-else-if="stats" class="flex min-h-0 flex-1 flex-col gap-4 px-5 py-4">
-          <div class="grid grid-cols-2 gap-3">
+          <div v-if="activeSummary" class="stats-summary-grid">
+            <div class="stats-card stats-card-note-domain">
+              <span class="stats-card-label">笔记</span>
+              <strong class="stats-card-value">{{ activeSummary.notes }}</strong>
+              <span class="stats-card-note">条未删除记录</span>
+            </div>
             <div class="stats-card stats-card-prompt">
               <span class="stats-card-label">提示词</span>
-              <strong class="stats-card-value">{{ stats.total_prompts }}</strong>
+              <strong class="stats-card-value">{{ activeSummary.prompts }}</strong>
               <span class="stats-card-note">条未删除记录</span>
             </div>
             <div class="stats-card stats-card-image">
               <span class="stats-card-label">图像</span>
-              <strong class="stats-card-value">{{ stats.total_images }}</strong>
+              <strong class="stats-card-value">{{ activeSummary.images }}</strong>
               <span class="stats-card-note">条未删除记录</span>
             </div>
           </div>
 
-          <div
-            class="stats-table-wrap min-h-0 flex-1"
-            role="region"
-            aria-label="统计表格"
-            tabindex="0"
-          >
-            <table class="stats-table">
-              <caption>
-                基础与特殊标签统计
-              </caption>
-              <thead>
-                <tr>
-                  <th scope="col">统计项</th>
-                  <th scope="col">
-                    <span class="domain-dot domain-prompt" aria-hidden="true"></span>提示词
-                  </th>
-                  <th scope="col">
-                    <span class="domain-dot domain-image" aria-hidden="true"></span>图像
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr
-                  v-for="(row, i) in statRows"
-                  :key="row.name"
-                  :class="{ 'stats-row-end': row.segEnd || i === statRows.length - 1 }"
-                >
-                  <th scope="row">{{ row.name }}</th>
-                  <td :class="row.prompt === undefined ? 'is-empty' : 'is-prompt'">
-                    {{ row.prompt ?? "-" }}
-                  </td>
-                  <td :class="row.image === undefined ? 'is-empty' : 'is-image'">
-                    {{ row.image ?? "-" }}
-                  </td>
-                </tr>
-              </tbody>
-            </table>
+          <div class="stats-content-grid">
+            <section role="group" aria-label="笔记统计" class="stats-note-section">
+              <table class="stats-note-table">
+                <caption>
+                  笔记统计
+                </caption>
+                <thead>
+                  <tr>
+                    <th scope="col">统计项</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr v-for="row in noteStatRows" :key="row.label">
+                    <td>
+                      <span>{{ row.label }}</span>
+                      <strong>{{ row.value }}</strong>
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </section>
+
+            <div class="stats-table-wrap min-h-0" role="region" aria-label="统计表格" tabindex="0">
+              <table class="stats-table">
+                <caption>
+                  基础与特殊标签统计
+                </caption>
+                <thead>
+                  <tr>
+                    <th scope="col">统计项</th>
+                    <th scope="col">
+                      <span class="domain-dot domain-prompt" aria-hidden="true"></span>提示词
+                    </th>
+                    <th scope="col">
+                      <span class="domain-dot domain-image" aria-hidden="true"></span>图像
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr
+                    v-for="(row, i) in statRows"
+                    :key="row.name"
+                    :class="{ 'stats-row-end': row.segEnd || i === statRows.length - 1 }"
+                  >
+                    <th scope="row">{{ row.name }}</th>
+                    <td :class="row.prompt === undefined ? 'is-empty' : 'is-prompt'">
+                      {{ row.prompt ?? "-" }}
+                    </td>
+                    <td :class="row.image === undefined ? 'is-empty' : 'is-image'">
+                      {{ row.image ?? "-" }}
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
           </div>
 
           <p class="stats-footnote">`-` 表示该域没有对应统计项</p>
@@ -202,6 +247,10 @@ const statRows = computed<StatRow[]>(() => {
 </template>
 
 <style scoped>
+.stats-dialog {
+  container: stats-dialog / inline-size;
+}
+
 .stats-title {
   text-wrap: balance;
 }
@@ -211,6 +260,16 @@ const statRows = computed<StatRow[]>(() => {
   min-block-size: 2rem;
 }
 
+.stats-summary-grid,
+.stats-content-grid {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.stats-summary-grid {
+  grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr));
+}
+
 .stats-card {
   display: grid;
   gap: 0.125rem;
@@ -218,6 +277,10 @@ const statRows = computed<StatRow[]>(() => {
   border-radius: 0.75rem;
   padding: 0.75rem 0.875rem;
   background: rgb(255 255 255 / 0.03);
+}
+
+.stats-card-note-domain {
+  border-inline-start: 3px solid #94a3b8;
 }
 
 .stats-card-prompt {
@@ -246,6 +309,82 @@ const statRows = computed<StatRow[]>(() => {
   color: #6b7280;
 }
 
+.stats-content-grid {
+  grid-template-columns: minmax(0, 1fr);
+  min-block-size: 0;
+}
+
+@container stats-dialog (min-width: 40rem) {
+  .stats-summary-grid,
+  .stats-content-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .stats-content-grid {
+    align-items: start;
+  }
+
+  .stats-note-section {
+    grid-column: 1;
+  }
+
+  .stats-table-wrap {
+    grid-column: 2 / span 2;
+  }
+}
+
+.stats-note-section {
+  border: 1px solid rgb(255 255 255 / 0.08);
+  border-radius: 0.75rem;
+  padding: 0 0.875rem 0.5rem;
+  background: rgb(255 255 255 / 0.02);
+}
+
+.stats-note-table {
+  inline-size: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: 0.8125rem;
+}
+
+.stats-note-table caption {
+  padding-block: 0.5rem;
+  text-align: start;
+  font-size: 0.75rem;
+  font-weight: 500;
+  color: #d1d5db;
+}
+
+.stats-note-table th {
+  padding-block: 0.35rem;
+  text-align: start;
+  font-size: 0.6875rem;
+  font-weight: 400;
+  color: #6b7280;
+  border-block-end: 1px solid rgb(255 255 255 / 0.08);
+}
+
+.stats-note-table td {
+  padding-block: 0.4rem;
+  border-block-end: 1px solid rgb(255 255 255 / 0.06);
+}
+
+.stats-note-table tr:last-child td {
+  border-block-end: 0;
+}
+
+.stats-note-table td span {
+  font-size: 0.75rem;
+  color: #9ca3af;
+}
+
+.stats-note-table td strong {
+  float: inline-end;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  color: #e5e7eb;
+}
+
 .stats-table-wrap {
   overflow: auto;
   max-inline-size: 100%;
@@ -264,7 +403,10 @@ const statRows = computed<StatRow[]>(() => {
 .stats-table {
   --label-prompt: "提示词";
   --label-image: "图像";
-  inline-size: 100%;
+  inline-size: fit-content;
+  min-inline-size: 16rem;
+  max-inline-size: 100%;
+  margin-inline: auto;
   border-collapse: separate;
   border-spacing: 0;
   font-size: 0.8125rem;
@@ -282,8 +424,8 @@ const statRows = computed<StatRow[]>(() => {
   position: sticky;
   inset-block-start: 0;
   z-index: 2;
-  padding: 0.5rem 0.75rem;
-  text-align: center;
+  padding: 0.4rem 0.6rem;
+  text-align: end;
   font-weight: 500;
   color: #d1d5db;
   background: #1f2937;
@@ -318,7 +460,7 @@ const statRows = computed<StatRow[]>(() => {
   position: sticky;
   inset-inline-start: 0;
   z-index: 1;
-  padding: 0.5rem 0.75rem;
+  padding: 0.4rem 0.6rem;
   text-align: start;
   font-weight: 400;
   color: #9ca3af;
@@ -327,8 +469,8 @@ const statRows = computed<StatRow[]>(() => {
 }
 
 .stats-table tbody td {
-  padding: 0.5rem 0.75rem;
-  text-align: center;
+  padding: 0.4rem 0.6rem;
+  text-align: end;
   font-variant-numeric: tabular-nums;
   color: #e5e7eb;
   border-block-end: 1px solid rgb(255 255 255 / 0.06);

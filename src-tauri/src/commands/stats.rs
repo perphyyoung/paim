@@ -6,7 +6,7 @@ use crate::infra::error::AppError;
 
 use tauri::State;
 
-/// 返回全局数据统计（12 项，与 pm 统计弹窗对齐），每次调用实时查询。
+/// 返回全局数据统计（基础计数 + 两域特殊标签计数），每次调用实时查询。
 #[tauri::command]
 #[specta::specta]
 pub async fn get_statistics(db: State<'_, BkDb>) -> Result<Statistics, AppError> {

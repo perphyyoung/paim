@@ -373,7 +373,7 @@ export const commands = {
 	 *  时间戳格式见 [`crate::infra::time::file_stamp`]（与备份导出、让位备份目录同一格式）。
 	 */
 	exportOrphanFiles: (exportDir: string) => __TAURI_INVOKE<OrphanExportResult>("export_orphan_files", { exportDir }),
-	/**  返回全局数据统计（12 项，与 pm 统计弹窗对齐），每次调用实时查询。 */
+	/**  返回全局数据统计（基础计数 + 两域特殊标签计数），每次调用实时查询。 */
 	getStatistics: () => __TAURI_INVOKE<Statistics>("get_statistics"),
 	/**
 	 *  删除指定图像的缩略图磁盘文件（不删 DB 记录、不删原图）。
@@ -961,8 +961,18 @@ export type SpecialTagCount = {
 	count: number,
 };
 
-/**  统计结果：基础计数 8 项 + 两域特殊标签计数。 */
+/**  统计结果：基础计数 13 项（提示词 / 图像 / 笔记）+ 两域特殊标签计数。 */
 export type Statistics = {
+	/**  笔记总数（含回收站） */
+	total_notes: number,
+	/**  回收站中的笔记数 */
+	deleted_notes: number,
+	/**  至少有一条有效图像引用的未删除笔记数 */
+	notes_with_image_refs: number,
+	/**  至少有一条有效提示词引用的未删除笔记数 */
+	notes_with_prompt_refs: number,
+	/**  没有任何有效引用的未删除笔记数 */
+	notes_without_refs: number,
 	/**  提示词总数（含回收站） */
 	total_prompts: number,
 	/**  回收站中的提示词数 */

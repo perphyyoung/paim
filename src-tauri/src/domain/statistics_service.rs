@@ -17,9 +17,20 @@ pub struct SpecialTagCount {
     pub count: i64,
 }
 
-/// 统计结果：基础计数 8 项 + 两域特殊标签计数。
+/// 统计结果：基础计数 13 项（提示词 / 图像 / 笔记）+ 两域特殊标签计数。
 #[derive(Debug, Serialize, specta::Type)]
 pub struct Statistics {
+    // —— 笔记 ——
+    /// 笔记总数（含回收站）
+    pub total_notes: i64,
+    /// 回收站中的笔记数
+    pub deleted_notes: i64,
+    /// 至少有一条有效图像引用的未删除笔记数
+    pub notes_with_image_refs: i64,
+    /// 至少有一条有效提示词引用的未删除笔记数
+    pub notes_with_prompt_refs: i64,
+    /// 没有任何有效引用的未删除笔记数
+    pub notes_without_refs: i64,
     // —— 提示词 ——
     /// 提示词总数（含回收站）
     pub total_prompts: i64,
@@ -141,8 +152,70 @@ fn image_special_tags_counts(conn: &Connection) -> rusqlite::Result<Vec<SpecialT
         .collect())
 }
 
+/// 笔记统计：一条 SQL 派生表聚合，引用目标沿 redirect 解析到未删除实体。
+/// 与 NoteCard 的 resolve_image / resolve_prompt 口径一致：软删源指向活实体仍算有效引用。
+fn note_counts(conn: &Connection) -> rusqlite::Result<(i64, i64, i64, i64, i64)> {
+    conn.query_row(
+        "WITH RECURSIVE
+         image_ref(note_id, source_id, current_id, depth) AS (
+           SELECT note_id, image_id, image_id, 0 FROM note_image_relations
+           UNION ALL
+           SELECT ir.note_id, ir.source_id, er.to_id, ir.depth + 1
+           FROM image_ref ir
+           JOIN entity_redirects er
+             ON er.from_kind = 'image' AND er.from_id = ir.current_id
+           JOIN images i ON i.id = ir.current_id AND i.is_deleted = 1
+           WHERE ir.depth < 10
+         ),
+         prompt_ref(note_id, source_id, current_id, depth) AS (
+           SELECT note_id, prompt_id, prompt_id, 0 FROM note_prompt_relations
+           UNION ALL
+           SELECT pr.note_id, pr.source_id, er.to_id, pr.depth + 1
+           FROM prompt_ref pr
+           JOIN entity_redirects er
+             ON er.from_kind = 'prompt' AND er.from_id = pr.current_id
+           JOIN prompts p ON p.id = pr.current_id AND p.is_deleted = 1
+           WHERE pr.depth < 10
+         ),
+         image_valid AS (
+           SELECT DISTINCT ir.note_id
+           FROM image_ref ir
+           JOIN images i ON i.id = ir.current_id AND i.is_deleted = 0
+           JOIN notes n ON n.id = ir.note_id AND n.is_deleted = 0
+         ),
+         prompt_valid AS (
+           SELECT DISTINCT pr.note_id
+           FROM prompt_ref pr
+           JOIN prompts p ON p.id = pr.current_id AND p.is_deleted = 0
+           JOIN notes n ON n.id = pr.note_id AND n.is_deleted = 0
+         ),
+         flags AS (
+           SELECT n.id,
+                  EXISTS (SELECT 1 FROM image_valid iv WHERE iv.note_id = n.id) AS has_image,
+                  EXISTS (SELECT 1 FROM prompt_valid pv WHERE pv.note_id = n.id) AS has_prompt
+           FROM notes n WHERE n.is_deleted = 0
+         )
+         SELECT
+           (SELECT COUNT(*) FROM notes),
+           (SELECT COUNT(*) FROM notes WHERE is_deleted = 1),
+           (SELECT COUNT(*) FROM flags WHERE has_image = 1),
+           (SELECT COUNT(*) FROM flags WHERE has_prompt = 1),
+           (SELECT COUNT(*) FROM flags WHERE has_image = 0 AND has_prompt = 0)",
+        [],
+        |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)),
+    )
+}
+
 /// 聚合全部统计项。每次打开弹窗实时查询（与 pm 行为一致），无缓存。
 pub fn get(conn: &Connection) -> rusqlite::Result<Statistics> {
+    let (
+        total_notes,
+        deleted_notes,
+        notes_with_image_refs,
+        notes_with_prompt_refs,
+        notes_without_refs,
+    ) = note_counts(conn)?;
+
     // 提示词基础计数
     let (total_prompts, deleted_prompts) = conn.query_row(
         "SELECT COUNT(*),
@@ -175,6 +248,11 @@ pub fn get(conn: &Connection) -> rusqlite::Result<Statistics> {
     let special_image_tags = image_special_tags_counts(conn)?;
 
     Ok(Statistics {
+        total_notes,
+        deleted_notes,
+        notes_with_image_refs,
+        notes_with_prompt_refs,
+        notes_without_refs,
         total_prompts,
         deleted_prompts,
         prompt_tag_groups,
