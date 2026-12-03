@@ -24,6 +24,7 @@ import {
   writeLocalStorageString,
 } from "@/utils/localStorage";
 import { parseSearch } from "@/utils/searchQuery";
+import { addRecentSearch } from "@/features/search/recentSearches";
 import { isPlaceholder, usePagedBlocks, type Placeholder } from "@/composables/usePagedBlocks";
 import { usePageStaleReload } from "@/composables/usePageStaleReload";
 import { useBatchTagAdd } from "@/features/tag/useBatchTagAdd";
@@ -268,6 +269,7 @@ watch(keyword, (v) => {
   keywordTimer = setTimeout(() => {
     keywordTimer = null;
     debouncedKeyword.value = v;
+    if (v.trim()) addRecentSearch(v, parseSearch(v, regexMode.value).mode === "Regex");
   }, KEYWORD_DEBOUNCE_MS);
 });
 

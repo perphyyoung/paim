@@ -18,6 +18,8 @@ const props = withDefaults(
   { teleport: true },
 );
 
+const emit = defineEmits<{ (e: "open"): void }>();
+
 const PANEL_MARGIN = 8;
 
 const open = ref(false);
@@ -74,6 +76,7 @@ function openPanel() {
   );
   pos.value = { top: `${rect.bottom + 6}px`, left: `${left}px` };
   open.value = true;
+  emit("open");
   document.addEventListener("click", onDocClick, true);
   document.addEventListener("keydown", onKeydown, true);
   window.addEventListener("resize", close);

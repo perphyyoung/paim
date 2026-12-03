@@ -19,6 +19,7 @@ import { useOpenImageLocation } from "@/components/useOpenImageLocation";
 import { formatLocalTime } from "@/utils/date";
 import { formatSize } from "@/utils/formatSize";
 import { parseSearch } from "@/utils/searchQuery";
+import { addRecentSearch } from "@/features/search/recentSearches";
 import { useGridColumns } from "@/utils/gridColumns";
 import { clearImageSrcCache, invalidateImageSrc } from "@/utils/imageSrcCache";
 import {
@@ -147,6 +148,7 @@ watch(keyword, (v) => {
   keywordTimer = setTimeout(() => {
     keywordTimer = null;
     debouncedKeyword.value = v;
+    if (v.trim()) addRecentSearch(v, parseSearch(v, regexMode.value).mode === "Regex");
   }, KEYWORD_DEBOUNCE_MS);
 });
 

@@ -16,6 +16,7 @@ import {
 import { noteDisplayTitle } from "../noteMarkdown";
 import { parseSearch, type ParsedSearch } from "@/utils/searchQuery";
 import { readLocalStorageBoolean, writeLocalStorageBoolean } from "@/utils/localStorage";
+import { addRecentSearch } from "@/features/search/recentSearches";
 
 const MAX_RESULT_NOTES = 100;
 const MAX_RESULT_HITS = 100;
@@ -94,6 +95,7 @@ async function runSearch(): Promise<void> {
   const my = ++searchSeq;
   const parsed = parseSearch(keyword.value, regexMode.value);
   appliedSearch.value = parsed;
+  if (parsed.search) addRecentSearch(keyword.value, parsed.mode === "Regex");
   error.value = "";
   invalidRegex.value = false;
   if (!parsed.search) {
@@ -198,9 +200,11 @@ watch(
       if (!dialogEl.value?.open) dialogEl.value?.showModal();
       await nextTick();
       searchBarRef.value?.focus();
+      searchBarRef.value?.openRecent();
       return;
     }
     searchBarRef.value?.closeHelp();
+    searchBarRef.value?.closeRecent();
     if (debounceTimer) clearTimeout(debounceTimer);
     searchSeq += 1;
     keyword.value = "";
