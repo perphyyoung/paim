@@ -8,16 +8,20 @@
 import { computed, ref } from "vue";
 import SearchHelpPopover from "@/components/SearchHelpPopover.vue";
 
-const props = defineProps<{
-  modelValue: string;
-  regexMode: boolean;
-  scope: "prompt" | "image" | "note";
-  placeholder: string;
-  regexPlaceholder?: string;
-  id?: string;
-  label?: string;
-  description?: string;
-}>();
+const props = withDefaults(
+  defineProps<{
+    modelValue: string;
+    regexMode: boolean;
+    scope: "prompt" | "image" | "note";
+    placeholder: string;
+    regexPlaceholder?: string;
+    id?: string;
+    label?: string;
+    description?: string;
+    helpTeleport?: boolean;
+  }>(),
+  { helpTeleport: true },
+);
 
 const emit = defineEmits<{
   (e: "update:modelValue", v: string): void;
@@ -25,11 +29,13 @@ const emit = defineEmits<{
 }>();
 
 const searchInput = ref<HTMLInputElement | null>(null);
+const helpRef = ref<InstanceType<typeof SearchHelpPopover> | null>(null);
 const inputId = computed(() => props.id ?? `search-${props.scope}`);
 const descriptionId = computed(() => `${inputId.value}-description`);
 
 defineExpose({
   focus: () => searchInput.value?.focus(),
+  closeHelp: () => helpRef.value?.close(),
   get inputEl() {
     return searchInput.value;
   },
@@ -84,7 +90,7 @@ function clear() {
     >
       .*
     </button>
-    <SearchHelpPopover :scope="scope" />
+    <SearchHelpPopover ref="helpRef" :scope="scope" :teleport="helpTeleport" />
   </div>
 </template>
 

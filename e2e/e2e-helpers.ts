@@ -449,6 +449,14 @@ export async function createNoteViaUI(page: Page, title: string, content: string
   ).toBeVisible();
 }
 
+/// 打开笔记搜索面板，返回 dialog 定位器。
+export async function openNoteSearch(page: Page): Promise<Locator> {
+  await page.getByRole("button", { name: "搜索笔记标题或正文", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "笔记搜索", exact: true });
+  await expect(dialog).toBeVisible();
+  return dialog;
+}
+
 /// 点笔记列表项打开详情，返回后调用方用「笔记详情」region 定位。
 export async function openNoteRow(page: Page, title: string): Promise<void> {
   const row = page.getByText(title, { exact: true }).first();

@@ -1,5 +1,5 @@
 import { expect } from "@playwright/test";
-import { gotoImagesPage, gotoNotesPage, test } from "./e2e-helpers";
+import { gotoImagesPage, gotoNotesPage, openNoteSearch, test } from "./e2e-helpers";
 
 /// 编辑态默认左右对照：左侧输入 Markdown，右侧实时预览；三态切换保持 textarea / 预览互斥。
 test("笔记左右对照预览与自动保存", async ({ page }) => {
@@ -80,10 +80,13 @@ test("笔记左右对照预览与自动保存", async ({ page }) => {
   await expect(page.getByRole("button", { name: "保存", exact: true })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "取消", exact: true })).toHaveCount(0);
   await expect(viewGroup.getByRole("button", { name: "分栏", exact: true })).toBeEnabled();
-  await expect(page.getByLabel("搜索笔记", { exact: true })).toHaveAttribute(
+  const searchPanel = await openNoteSearch(page);
+  await expect(searchPanel.getByLabel("搜索笔记", { exact: true })).toHaveAttribute(
     "placeholder",
-    /共 \d+ 条/,
+    /最多显示 \d+ 处/,
   );
+  await page.keyboard.press("Escape");
+  await expect(searchPanel).toBeHidden();
 
   await gotoImagesPage(page);
   await gotoNotesPage(page);

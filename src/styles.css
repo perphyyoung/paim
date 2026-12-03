@@ -2,6 +2,22 @@
 @tailwind components;
 @tailwind utilities;
 
+::highlight(note-search-hit) {
+  border-radius: 0.125rem;
+  background-color: rgb(251 191 36 / 0.8);
+  color: #111827;
+  text-decoration: underline;
+  text-decoration-color: #92400e;
+}
+
+.note-search-hit-mark {
+  border-radius: 0.125rem;
+  background-color: rgb(251 191 36 / 0.8);
+  color: #111827;
+  text-decoration: underline;
+  text-decoration-color: #92400e;
+}
+
 :root {
   color-scheme: dark;
   --icon-open-detail: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.8'%3E%3Cpath stroke-linecap='round' stroke-linejoin='round' d='M13.5 6H5.25A2.25 2.25 0 0 0 3 8.25v10.5A2.25 2.25 0 0 0 5.25 21h10.5A2.25 2.25 0 0 0 18 18.75V10.5m-10.5 6L21 3m0 0h-5.25M21 3v5.25'/%3E%3C/svg%3E");

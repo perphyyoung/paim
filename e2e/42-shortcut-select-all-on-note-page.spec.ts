@@ -63,7 +63,10 @@ test("笔记主页 Ctrl+A 按焦点上下文全选", async ({ page }) => {
     .toEqual({ start: 0, end: editorValue.length, length: editorValue.length });
   await expect(page.getByText("已选择 3 项", { exact: true })).toBeVisible();
 
-  const search = page.getByLabel("搜索笔记", { exact: true });
+  await page.getByRole("button", { name: "搜索笔记标题或正文", exact: true }).click();
+  const searchPanel = page.getByRole("dialog", { name: "笔记搜索", exact: true });
+  await expect(searchPanel).toBeVisible();
+  const search = searchPanel.getByLabel("搜索笔记", { exact: true });
   await search.fill("全选笔记");
   await search.focus();
   await page.keyboard.press("Control+A");

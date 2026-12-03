@@ -9,7 +9,14 @@
 import { computed, onBeforeUnmount, ref } from "vue";
 import { ModalZ } from "@/utils/modalZ";
 
-const props = defineProps<{ scope: "prompt" | "image" | "note" }>();
+const props = withDefaults(
+  defineProps<{
+    scope: "prompt" | "image" | "note";
+    /** 默认 Teleport 到 body；原生 dialog 内改为原地渲染，避免被 top layer 盖住 */
+    teleport?: boolean;
+  }>(),
+  { teleport: true },
+);
 
 const PANEL_MARGIN = 8;
 
@@ -96,11 +103,15 @@ function onDocClick(e: MouseEvent) {
 
 function onKeydown(e: KeyboardEvent) {
   if (e.key !== "Escape") return;
+  // 帮助浮层在 modal dialog 内时，必须阻止 Escape 的原生默认行为，否则 dialog 会一起关闭。
+  e.preventDefault();
   e.stopPropagation();
   close();
 }
 
 onBeforeUnmount(close);
+
+defineExpose({ close });
 </script>
 
 <template>
@@ -122,7 +133,7 @@ onBeforeUnmount(close);
     ?
   </button>
 
-  <Teleport to="body">
+  <Teleport to="body" :disabled="!teleport">
     <div
       v-if="open"
       id="search-help-panel"
@@ -130,7 +141,11 @@ onBeforeUnmount(close);
       role="dialog"
       aria-label="搜索说明"
       class="fixed max-h-[70vh] w-[50vw] max-w-[calc(100vw-2rem)] overflow-y-auto rounded-lg border p-4 text-xs leading-5 shadow-lg border-gray-700 bg-gray-800"
-      :style="{ top: pos.top, left: pos.left, zIndex: ModalZ.contextMenu }"
+      :style="{
+        top: pos.top,
+        left: pos.left,
+        zIndex: teleport ? ModalZ.contextMenu : undefined,
+      }"
     >
       <h4 class="mb-1 text-[13px] font-medium text-gray-200">{{ scopeLabel }}搜索范围</h4>
       <p class="text-gray-400">

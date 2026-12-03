@@ -1,6 +1,6 @@
 /**
- * 笔记主页搜索高亮：把标题展示文本与正文纯文本切成命中 / 非命中断。
- * 后端已按 title / plain_text 过滤，这里只负责把已命中的查询词可视化，不改查询结果。
+ * 笔记搜索高亮：把已命中的查询词切成命中 / 非命中断，并生成搜索面板用的命中卡数据。
+ * 后端已按 title / plain_text 过滤，这里只负责可视化，不改查询结果。
  */
 import { noteDisplayTitle } from "./noteMarkdown";
 import type { ParsedSearch } from "@/utils/searchQuery";
@@ -10,18 +10,44 @@ export interface SearchSegment {
   hit: boolean;
 }
 
-export interface NoteSearchView {
-  titleSegments: SearchSegment[];
-  bodySegments: SearchSegment[];
+export interface SearchableNote {
+  id: string;
+  title: string;
+  plain_text: string;
 }
 
-interface TextRange {
+export type NoteSearchField = "title" | "body";
+
+export interface NoteSearchHit {
+  note: SearchableNote;
+  field: NoteSearchField;
+  /** 在该字段内的第几处命中（1 起） */
+  ordinalInNote: number;
+  /** 命中在字段源文本中的字符范围 */
+  start: number;
+  end: number;
+  titleSegments: SearchSegment[];
+  /** 正文命中片段：上一行 / 命中行 / 下一行，固定三行 */
+  snippetLines: SearchSegment[][];
+}
+
+export interface NoteSearchView {
+  titleSegments: SearchSegment[];
+  hits: NoteSearchHit[];
+}
+
+export interface NoteSearchJumpPayload {
+  note: SearchableNote;
+  field: NoteSearchField;
+  ordinalInNote: number;
+  query: ParsedSearch;
+}
+
+export interface TextRange {
   start: number;
   end: number;
 }
 
-const BODY_BEFORE = 20;
-const BODY_AFTER = 80;
 const MAX_MATCHES = 100;
 
 function substringRanges(text: string, search: string): TextRange[] {
@@ -57,7 +83,8 @@ function regexRanges(text: string, pattern: string): TextRange[] {
   return ranges;
 }
 
-function matchRanges(text: string, query: ParsedSearch): TextRange[] {
+/** 当前查询在文本中的全部命中范围；子串大小写不敏感，正则与后端一致保持大小写敏感。 */
+export function findTextRanges(text: string, query: ParsedSearch): TextRange[] {
   if (!query.search || !text) return [];
   return query.mode === "Regex"
     ? regexRanges(text, query.search)
@@ -78,36 +105,75 @@ function splitByRanges(text: string, ranges: TextRange[]): SearchSegment[] {
   return segments;
 }
 
-function bodyExcerpt(text: string, hit: TextRange): { text: string; offset: number } {
-  const start = Math.max(0, hit.start - BODY_BEFORE);
-  const end = Math.min(text.length, Math.max(hit.end, hit.start + BODY_AFTER));
-  return {
-    text: `${start > 0 ? "…" : ""}${text.slice(start, end)}${end < text.length ? "…" : ""}`,
-    offset: start - (start > 0 ? 1 : 0),
-  };
+interface TextLine {
+  text: string;
+  start: number;
+  end: number;
 }
 
-function bodySegments(text: string, query: ParsedSearch): SearchSegment[] {
-  const ranges = matchRanges(text, query);
-  if (!ranges.length) return [];
-  const excerpt = bodyExcerpt(text, ranges[0]);
-  const local = ranges
-    .filter((range) => range.start < excerpt.offset + excerpt.text.length)
-    .map((range) => ({
-      start: Math.max(0, range.start - excerpt.offset),
-      end: Math.min(excerpt.text.length, range.end - excerpt.offset),
-    }))
-    .filter((range) => range.end > range.start);
-  return splitByRanges(excerpt.text, local);
+function splitLines(text: string): TextLine[] {
+  const lines: TextLine[] = [];
+  let offset = 0;
+  for (const line of text.split("\n")) {
+    lines.push({ text: line, start: offset, end: offset + line.length });
+    offset += line.length + 1;
+  }
+  return lines;
 }
 
-export function buildNoteSearchView(
-  note: { title: string; plain_text: string },
-  query: ParsedSearch,
-): NoteSearchView {
+function hitLineIndex(lines: TextLine[], focus: TextRange): number {
+  const index = lines.findIndex((line) => focus.start >= line.start && focus.start < line.end);
+  return index >= 0 ? index : 0;
+}
+
+/** 命中行固定在第二行；首尾不足时用空行补齐。 */
+function snippetLines(text: string, focus: TextRange, ranges: TextRange[]): SearchSegment[][] {
+  const lines = splitLines(text);
+  const index = hitLineIndex(lines, focus);
+  return [-1, 0, 1].map((delta) => {
+    const line = lines[index + delta];
+    if (!line) return [{ text: "", hit: false }];
+    const local = ranges
+      .map((range) => ({
+        start: Math.max(range.start, line.start),
+        end: Math.min(range.end, line.end),
+      }))
+      .filter((range) => range.end > range.start)
+      .map((range) => ({ start: range.start - line.start, end: range.end - line.start }));
+    return splitByRanges(line.text, local);
+  });
+}
+
+export function buildNoteSearchView(note: SearchableNote, query: ParsedSearch): NoteSearchView {
   const title = noteDisplayTitle(note);
-  return {
-    titleSegments: splitByRanges(title, matchRanges(title, query)),
-    bodySegments: bodySegments(note.plain_text, query),
-  };
+  const titleRanges = findTextRanges(title, query);
+  const titleSegments = splitByRanges(title, titleRanges);
+  const bodyRanges = findTextRanges(note.plain_text, query);
+  const hits: NoteSearchHit[] = [];
+
+  for (const [i, range] of findTextRanges(note.title, query).entries()) {
+    hits.push({
+      note,
+      field: "title",
+      ordinalInNote: i + 1,
+      start: range.start,
+      end: range.end,
+      titleSegments,
+      snippetLines: [],
+    });
+  }
+
+  for (const [i, range] of bodyRanges.entries()) {
+    hits.push({
+      note,
+      field: "body",
+      ordinalInNote: i + 1,
+      start: range.start,
+      end: range.end,
+      titleSegments,
+      snippetLines: snippetLines(note.plain_text, range, bodyRanges),
+    });
+  }
+
+  return { titleSegments, hits };
 }

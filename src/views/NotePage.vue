@@ -27,8 +27,6 @@ import BatchActionBar from "@/components/BatchActionBar.vue";
 import ConfirmDialog from "@/components/ConfirmDialog.vue";
 import MediaCard from "@/components/MediaCard.vue";
 import NestedDetailSlots from "@/components/NestedDetailSlots.vue";
-import SearchBar from "@/components/SearchBar.vue";
-import SearchHighlightText from "@/components/SearchHighlightText.vue";
 import SortGroup from "@/components/SortGroup.vue";
 import TrashOverlay from "@/components/TrashOverlay.vue";
 import { useBatchSelection } from "@/composables/useBatchSelection";
@@ -38,8 +36,15 @@ import { useToast } from "@/components/useToast";
 import { isTextEditingTarget, shortcutOverlayGuard } from "@/utils/overlay";
 import NoteMarkdownView from "@/features/note/components/NoteMarkdownView.vue";
 import NoteReferencePicker from "@/features/note/components/NoteReferencePicker.vue";
+import NoteSearchPanel from "@/features/note/components/NoteSearchPanel.vue";
 import { buildNoteSourceHtml } from "@/features/note/noteSourceHighlight";
-import { buildNoteSearchView } from "@/features/note/noteSearchHighlight";
+import { findTextRanges, type NoteSearchJumpPayload } from "@/features/note/noteSearchHighlight";
+import {
+  findPreviewHitRange,
+  highlightPreviewRange,
+  scrollPreviewToRange,
+  type PreviewHighlight,
+} from "@/features/note/noteSearchJump";
 import { useNoteHistory, type NoteHistorySnapshot } from "@/features/note/useNoteHistory";
 import {
   buildNoteRefBlock,
@@ -66,12 +71,10 @@ import {
   writeLocalStorageBoolean,
   writeLocalStorageString,
 } from "@/utils/localStorage";
-import { parseSearch, type ParsedSearch } from "@/utils/searchQuery";
 
 const PAGE_SIZE = 100;
 const SORT_KEY = "note.sortBy";
 const SORT_DESC_KEY = "note.sortDesc";
-const REGEX_KEY = "paim.search.regex.note";
 const LIST_COLLAPSED_KEY = "note.listCollapsed";
 
 const SORT_OPTIONS = [
@@ -88,10 +91,7 @@ const items = ref<NoteCard[]>([]);
 const total = ref(0);
 const loading = ref(false);
 const loadingMore = ref(false);
-const invalidRegex = ref(false);
-const keyword = ref("");
-const appliedSearch = ref<ParsedSearch>({ search: "", mode: "Substring" });
-const regexMode = ref(readLocalStorageBoolean(REGEX_KEY, false));
+const searchPanelOpen = ref(false);
 const sortBy = ref(readLocalStorageString(SORT_KEY, "updatedAt", { emptyAsFallback: true }));
 const sortDesc = ref(readLocalStorageBoolean(SORT_DESC_KEY, true));
 const listCollapsed = ref(readLocalStorageBoolean(LIST_COLLAPSED_KEY, false));
@@ -104,41 +104,28 @@ function toggleListCollapsed() {
 }
 
 let loadSeq = 0;
-let searchTimer: ReturnType<typeof setTimeout> | undefined;
 let autoOpenFirst = true;
 
-function buildQuery(offset: number, search: ParsedSearch): NoteListQuery {
+function buildQuery(offset: number): NoteListQuery {
   return {
     offset,
     limit: PAGE_SIZE,
-    search: search.search,
-    search_mode: search.mode,
+    search: "",
+    search_mode: "Substring",
     sort: sortBy.value,
     desc: sortDesc.value,
   };
 }
 
 const hasMore = computed(() => items.value.length < total.value);
-const noteRows = computed(() =>
-  items.value.map((note) => ({
-    note,
-    ...buildNoteSearchView(note, appliedSearch.value),
-  })),
-);
-const searchPlaceholder = computed(() => `搜索标题/正文 · 共 ${total.value} 条`);
-const regexSearchPlaceholder = computed(() => `正则搜索标题/正文 · 共 ${total.value} 条`);
-const searchDescription = computed(() => `共 ${total.value} 条笔记`);
 
 async function load(reset: boolean) {
   const my = ++loadSeq;
-  const parsed = parseSearch(keyword.value, regexMode.value);
   if (reset) loading.value = true;
   else loadingMore.value = true;
   try {
-    const result = await commands.listNotesPage(buildQuery(reset ? 0 : items.value.length, parsed));
+    const result = await commands.listNotesPage(buildQuery(reset ? 0 : items.value.length));
     if (my !== loadSeq) return;
-    appliedSearch.value = parsed;
-    invalidRegex.value = result.invalid_regex;
     total.value = result.total;
     items.value = reset ? result.items : [...items.value, ...result.items];
     if (autoOpenFirst) {
@@ -164,12 +151,6 @@ function onListScroll() {
   if (el.scrollTop + el.clientHeight >= el.scrollHeight - 200) void load(false);
 }
 
-function setRegexMode(value: boolean) {
-  regexMode.value = value;
-  writeLocalStorageBoolean(REGEX_KEY, value);
-  void load(true);
-}
-
 function setSortBy(value: string) {
   sortBy.value = value;
   writeLocalStorageString(SORT_KEY, value);
@@ -180,11 +161,85 @@ function toggleSortDesc() {
   writeLocalStorageBoolean(SORT_DESC_KEY, sortDesc.value);
 }
 
-watch(keyword, () => {
-  if (searchTimer) clearTimeout(searchTimer);
-  searchTimer = setTimeout(() => void load(true), 300);
-});
 watch([sortBy, sortDesc], () => void load(true));
+
+// —— 笔记搜索面板 ——
+const jumpStatus = ref("");
+let jumpSeq = 0;
+let currentHighlight: PreviewHighlight | null = null;
+let highlightTimer: ReturnType<typeof setTimeout> | undefined;
+
+function clearSearchHighlight(): void {
+  if (highlightTimer) clearTimeout(highlightTimer);
+  highlightTimer = undefined;
+  currentHighlight?.clear();
+  currentHighlight = null;
+}
+
+function openSearchPanel(): void {
+  clearSearchHighlight();
+  searchPanelOpen.value = true;
+}
+
+async function jumpToSearchHit(payload: NoteSearchJumpPayload): Promise<void> {
+  const my = ++jumpSeq;
+  searchPanelOpen.value = false;
+  await nextTick();
+  if (selectedId.value !== payload.note.id || !detail.value) {
+    let openPromise: Promise<void> | undefined;
+    guardInvalidDraft(() => {
+      openPromise = (async () => {
+        await flushSave();
+        await openNote(payload.note.id);
+      })();
+    });
+    if (!openPromise) return;
+    await openPromise;
+  }
+  await nextTick();
+  if (my !== jumpSeq) return;
+  clearSearchHighlight();
+
+  if (payload.field === "title") {
+    const ranges = findTextRanges(draftTitle.value, payload.query);
+    const range = ranges[payload.ordinalInNote - 1] ?? ranges[0];
+    if (titleEl.value && range) {
+      titleEl.value.focus({ preventScroll: true });
+      titleEl.value.setSelectionRange(range.start, range.end);
+      jumpStatus.value = `已定位标题第 ${payload.ordinalInNote} 处命中`;
+    } else {
+      jumpStatus.value = "已打开笔记，但未找到标题位置";
+    }
+    return;
+  }
+
+  if (editView.value === "edit") {
+    const ranges = findTextRanges(draftContent.value, payload.query);
+    const range = ranges[payload.ordinalInNote - 1] ?? ranges[0];
+    if (textareaEl.value && range) {
+      textareaEl.value.focus({ preventScroll: true });
+      textareaEl.value.setSelectionRange(range.start, range.end);
+      scrollTextareaToCaret(textareaEl.value, range.start);
+      jumpStatus.value = "已定位正文命中";
+    } else {
+      jumpStatus.value = "已打开笔记，但未找到正文位置";
+    }
+    return;
+  }
+
+  const preview = detailEl.value?.querySelector<HTMLElement>("[data-note-preview]");
+  const range = preview ? findPreviewHitRange(preview, payload.query, payload.ordinalInNote) : null;
+  if (!preview || !range) {
+    jumpStatus.value = "已打开笔记，但未找到可定位的正文位置";
+    return;
+  }
+  await scrollPreviewToRange(preview, range);
+  if (my !== jumpSeq) return;
+  currentHighlight = highlightPreviewRange(range);
+  preview.focus({ preventScroll: true });
+  jumpStatus.value = "已定位正文命中";
+  highlightTimer = setTimeout(() => clearSearchHighlight(), 3000);
+}
 
 // —— 详情 / 编辑态 ——
 const selectedId = ref<string | null>(null);
@@ -858,7 +913,7 @@ const batch = useBatchSelection(
     const item = items.value[index];
     if (item) selectNote(item);
   },
-  async () => commands.listNoteIds(buildQuery(0, parseSearch(keyword.value, regexMode.value))),
+  async () => commands.listNoteIds(buildQuery(0)),
 );
 
 function selectPreviewText(preview: HTMLElement): void {
@@ -888,6 +943,20 @@ function onHistoryKeydown(e: KeyboardEvent): boolean {
 
 function onPageKeydown(e: KeyboardEvent) {
   if (onHistoryKeydown(e)) return;
+  if (
+    (e.ctrlKey || e.metaKey) &&
+    e.code === "KeyF" &&
+    !e.altKey &&
+    !e.shiftKey &&
+    !e.repeat &&
+    !e.isComposing
+  ) {
+    if (shortcutOverlayGuard(e) !== "run") return;
+    e.preventDefault();
+    e.stopPropagation();
+    openSearchPanel();
+    return;
+  }
   if (!(e.ctrlKey || e.metaKey) || e.code !== "KeyA") return;
   if (e.altKey || e.shiftKey || e.repeat || e.isComposing) return;
   if (shortcutOverlayGuard(e) !== "run") return;
@@ -1051,7 +1120,7 @@ onMounted(async () => {
 });
 
 onUnmounted(() => {
-  if (searchTimer) clearTimeout(searchTimer);
+  clearSearchHighlight();
   void flushSave();
   if (saveTimer) clearTimeout(saveTimer);
   detailResizeObserver?.disconnect();
@@ -1066,17 +1135,27 @@ onUnmounted(() => {
       aria-label="笔记工具栏"
       class="grid shrink-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-3 pb-4"
     >
-      <SearchBar
-        v-model="keyword"
-        :regex-mode="regexMode"
-        scope="note"
-        id="note-search"
-        label="搜索笔记"
-        :description="searchDescription"
-        :placeholder="searchPlaceholder"
-        :regex-placeholder="regexSearchPlaceholder"
-        @update:regex-mode="setRegexMode"
-      />
+      <button
+        type="button"
+        class="flex h-9 items-center gap-2 rounded-lg border border-gray-600 px-3 text-sm text-gray-200 transition-colors hover:bg-gray-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2 focus-visible:ring-offset-gray-900"
+        title="搜索笔记标题或正文 (Ctrl+F)"
+        aria-label="搜索笔记标题或正文"
+        aria-keyshortcuts="Control+F Meta+F"
+        @click="openSearchPanel"
+      >
+        <svg
+          viewBox="0 0 24 24"
+          class="h-4 w-4 shrink-0"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          aria-hidden="true"
+        >
+          <circle cx="11" cy="11" r="7" />
+          <path stroke-linecap="round" d="m16.5 16.5 4 4" />
+        </svg>
+        搜索笔记标题或正文 · 共 {{ total }} 条笔记
+      </button>
       <button
         type="button"
         class="h-9 rounded-lg border border-gray-600 px-3 text-sm text-gray-200 transition-colors hover:bg-gray-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2 focus-visible:ring-offset-gray-900"
@@ -1153,20 +1232,6 @@ onUnmounted(() => {
           </div>
 
           <div
-            v-else-if="invalidRegex"
-            class="flex flex-col items-center gap-3 px-6 py-12 text-center"
-          >
-            <p class="text-sm text-gray-400">非法正则表达式</p>
-            <button
-              type="button"
-              class="rounded-lg border border-gray-600 px-3 py-1.5 text-sm text-gray-200 hover:bg-gray-700"
-              @click="setRegexMode(false)"
-            >
-              关闭正则
-            </button>
-          </div>
-
-          <div
             v-else-if="items.length === 0"
             class="flex flex-col items-center gap-3 px-6 py-12 text-center"
           >
@@ -1196,23 +1261,23 @@ onUnmounted(() => {
 
           <template v-else>
             <div
-              v-for="(row, index) in noteRows"
-              :key="row.note.id"
+              v-for="(note, index) in items"
+              :key="note.id"
               role="listitem"
               tabindex="0"
               class="group relative flex cursor-pointer border-b border-gray-700/60 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-500"
               :class="[
                 listCollapsed ? 'justify-center px-2 py-2' : 'gap-3 px-3 py-3',
-                selectedId === row.note.id ? 'bg-gray-700/60' : 'hover:bg-gray-700/40',
+                selectedId === note.id ? 'bg-gray-700/60' : 'hover:bg-gray-700/40',
               ]"
-              :aria-current="selectedId === row.note.id ? 'true' : undefined"
-              @click="batch.onCardClick($event, index, row.note.id)"
+              :aria-current="selectedId === note.id ? 'true' : undefined"
+              @click="batch.onCardClick($event, index, note.id)"
               @mousedown="batch.onCardMouseDown"
-              @keydown.enter.self="selectNote(row.note)"
-              @keydown.space.prevent.self="selectNote(row.note)"
+              @keydown.enter.self="selectNote(note)"
+              @keydown.space.prevent.self="selectNote(note)"
             >
               <span
-                v-if="selectedId === row.note.id"
+                v-if="selectedId === note.id"
                 class="absolute inset-y-0 left-0 w-0.5 bg-blue-500"
                 aria-hidden="true"
               ></span>
@@ -1225,22 +1290,22 @@ onUnmounted(() => {
                     ? 'opacity-100'
                     : 'opacity-0 group-hover:opacity-100 focus-visible:opacity-100'
                 "
-                :checked="batch.isSelected(row.note.id)"
-                :aria-label="`选择笔记 ${noteDisplayTitle(row.note)}`"
-                @click.stop="batch.onCheckSelect(index, row.note.id)"
+                :checked="batch.isSelected(note.id)"
+                :aria-label="`选择笔记 ${noteDisplayTitle(note)}`"
+                @click.stop="batch.onCheckSelect(index, note.id)"
               />
               <img
-                v-if="cardThumb(row.note)"
-                :src="cardThumb(row.note)"
+                v-if="cardThumb(note)"
+                :src="cardThumb(note)"
                 alt=""
-                :title="listCollapsed ? noteDisplayTitle(row.note) : undefined"
+                :title="listCollapsed ? noteDisplayTitle(note) : undefined"
                 class="h-10 w-10 shrink-0 rounded-md border border-gray-700 object-cover"
                 decoding="async"
               />
               <div
                 v-else
                 class="flex h-10 w-10 shrink-0 items-center justify-center rounded-md border border-gray-700 bg-gray-900/50 text-gray-500"
-                :title="listCollapsed ? noteDisplayTitle(row.note) : undefined"
+                :title="listCollapsed ? noteDisplayTitle(note) : undefined"
               >
                 <svg
                   viewBox="0 0 24 24"
@@ -1258,15 +1323,15 @@ onUnmounted(() => {
                 </svg>
               </div>
               <span v-if="listCollapsed" class="visually-hidden">
-                {{ noteDisplayTitle(row.note) }}
+                {{ noteDisplayTitle(note) }}
               </span>
               <div v-if="!listCollapsed" class="min-w-0 flex-1">
                 <div class="flex items-center gap-1">
                   <span class="truncate text-[length:var(--fs-12)] font-medium text-gray-100">
-                    <SearchHighlightText :segments="row.titleSegments" />
+                    {{ noteDisplayTitle(note) }}
                   </span>
                   <span
-                    v-if="row.note.is_favorite"
+                    v-if="note.is_favorite"
                     role="img"
                     aria-label="已收藏"
                     class="shrink-0 text-amber-400"
@@ -1274,14 +1339,8 @@ onUnmounted(() => {
                     ★
                   </span>
                 </div>
-                <div
-                  v-if="appliedSearch.search && row.bodySegments.length"
-                  class="truncate text-[length:var(--fs-11)] text-gray-500"
-                >
-                  <SearchHighlightText :segments="row.bodySegments" />
-                </div>
-                <!-- 无搜索命中时第二行留空，后续用于标签。 -->
-                <div v-else class="min-h-4"></div>
+                <!-- 第二行暂时留空，后续用于标签。 -->
+                <div class="min-h-4"></div>
               </div>
             </div>
             <div v-if="loadingMore" class="px-4 py-3 text-center text-xs text-gray-500">
@@ -1763,6 +1822,17 @@ onUnmounted(() => {
       :danger="confirmState.danger"
       @confirm="runConfirm"
       @cancel="cancelConfirm"
+    />
+
+    <p role="status" aria-live="polite" class="visually-hidden">{{ jumpStatus }}</p>
+
+    <NoteSearchPanel
+      :open="searchPanelOpen"
+      :sort-by="sortBy"
+      :sort-desc="sortDesc"
+      :total="total"
+      @close="searchPanelOpen = false"
+      @jump="(payload) => void jumpToSearchHit(payload)"
     />
 
     <NestedDetailSlots />
