@@ -53,6 +53,7 @@
 - 笔记编辑撤销 / 重做各 10 步：输入合并，插入引用 / 排序 / 高度单步，Ctrl+Y 重做。
 - 坏引用统一红色下划线并区分中括号 / id / 高度错误；只识别 paim:image / paim:prompt。
 - 源码占位符按图像 / 提示词 / 坏引用着色。
+- 主页拖拽 / 批量加标签统一清本侧详情标签缓存与对侧详情快照。
 - 文档已同步：README、通用语言、项目架构、CHANGE、docs/design、docs/开发经验、docs/lessons、docs/e2e测试、HelpView。
 
 ## 待完成

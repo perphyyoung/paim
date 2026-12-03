@@ -24,9 +24,8 @@ export interface UseBatchTagAddOptions {
    */
   reloadTagViews: () => Promise<void> | void;
   /**
-   * 写入成功后的副作用：加标签会让「对侧详情」里该实体的标签变旧，
-   * 页面注入缓存作废（`invalidateRelatedImagesCache` / `invalidateRelatedPromptsCache`）。
-   * 只在真正写入成功后调用（已存在 / 失败 / 特殊标签都不调）。
+   * 写入成功后的副作用：加标签会让「本侧详情标签缓存」与「对侧详情快照」变旧，
+   * 页面注入统一失效函数。只在真正写入成功后调用（已存在 / 失败 / 特殊标签都不调）。
    */
   afterChange?: () => void;
   /**
@@ -78,7 +77,7 @@ export function useBatchTagAdd(options: UseBatchTagAddOptions) {
       await commands.batchAddTag(domain, missing, name);
       // 候选即时补名
       addTagName(name);
-      // 实体已变：作废对侧详情持有的快照（否则提示词/图像详情仍显示旧标签）
+      // 实体已变：本侧详情标签缓存 + 对侧详情快照一起作废
       afterChange?.();
       if (present.length > 0) {
         showToast(`已为 ${missing.length} ${noun}添加标签，${present.length} 个已存在`, "warning");

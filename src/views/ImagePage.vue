@@ -61,7 +61,7 @@ import {
   invalidateImageSidePromptSnapshots,
   invalidatePromptSideImageSnapshots,
 } from "@/views/detailEntityInvalidation";
-import { invalidateAfterTagManager } from "@/views/tagInvalidation";
+import { invalidateAfterTagAdd, invalidateAfterTagManager } from "@/views/tagInvalidation";
 import { applyThumbFix } from "@/utils/thumbFix";
 import { markPageStale } from "@/utils/crossPageCache";
 import { ensureTagCandidates, mergeTagNames, tagCandidates } from "@/features/tag/useTagCandidates";
@@ -383,7 +383,7 @@ const cardTagAdd = useCardTagAdd({
   domain: "image",
   tagNames,
   reloadTagViews,
-  afterChange: invalidateRelatedImagesCache,
+  afterChange: invalidateAfterImageTagAdd,
   afterAdd: refreshAfterTagAdded,
   showToast,
 });
@@ -449,6 +449,11 @@ function closeTrash() {
 // 注意：作废的是**对侧实体缓存**，不是本页的 thumbs/imagePrompts（那两个随 loadImages 自行刷新）。
 function invalidateRelatedImagesCache() {
   invalidatePromptSideImageSnapshots();
+}
+
+/// 主页加标签：本侧详情标签缓存 + 对侧详情快照一起失效（统一收口见 tagInvalidation）。
+function invalidateAfterImageTagAdd() {
+  invalidateAfterTagAdd("image");
 }
 
 // —— 回收站批量操作（参考 pm：全部恢复无确认，清空需确认）——
@@ -800,7 +805,7 @@ const { batchAddTag } = useBatchTagAdd({
   tagNames,
   exitBatch,
   reloadTagViews,
-  afterChange: invalidateRelatedImagesCache,
+  afterChange: invalidateAfterImageTagAdd,
   afterAdd: refreshAfterTagAdded,
   showToast,
 });

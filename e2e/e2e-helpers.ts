@@ -879,6 +879,21 @@ export async function openBatchAddTagDialog(page: Page, cardText: string): Promi
   return input;
 }
 
+/// 从筛选区把普通标签拖到卡片：pointer 拖拽（move → down → 超阈值 move → up）。
+/// 拖拽源取筛选区那一枚（卡片上可能有同名标签，筛选区在上方）。
+export async function dragTagToCard(page: Page, tagName: string, cardText: string): Promise<void> {
+  const chipBox = await page.getByText(tagName, { exact: true }).first().boundingBox();
+  const cardBox = await page.getByText(cardText, { exact: true }).first().boundingBox();
+  if (!chipBox || !cardBox) throw new Error(`拖拽源或目标不可见：${tagName} → ${cardText}`);
+  await page.mouse.move(chipBox.x + chipBox.width / 2, chipBox.y + chipBox.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(cardBox.x + cardBox.width / 2, cardBox.y + cardBox.height / 2, {
+    steps: 8,
+  });
+  await page.mouse.up();
+  e2eLog.info(`[step] 已把标签「${tagName}」拖到卡片「${cardText}」`);
+}
+
 /// 经上传弹窗上传一张 mock 图并关联提示词，返回 { 图像 id, 提示词内容 }
 /// mockImagePath 为实例专属 mock 图路径（app.mockImagePath）：每次上传前覆写内容
 /// （颜色取自时间戳 → md5 唯一），否则同实例里先前用例已导入过同路径的图时，

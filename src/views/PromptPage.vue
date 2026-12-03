@@ -50,7 +50,7 @@ import VirtualGrid from "@/components/VirtualGrid.vue";
 import TrashOverlay from "@/components/TrashOverlay.vue";
 import { useGridScrollSync, type GridScrollPayload } from "@/components/useGridScrollSync";
 import { invalidateImageSidePromptSnapshots } from "@/views/detailEntityInvalidation";
-import { invalidateAfterTagManager } from "@/views/tagInvalidation";
+import { invalidateAfterTagAdd, invalidateAfterTagManager } from "@/views/tagInvalidation";
 import { markPageStale } from "@/utils/crossPageCache";
 import { ensureTagCandidates, mergeTagNames, tagCandidates } from "@/features/tag/useTagCandidates";
 
@@ -442,7 +442,7 @@ const { batchAddTag } = useBatchTagAdd({
   tagNames,
   exitBatch,
   reloadTagViews,
-  afterChange: invalidateRelatedPromptsCache,
+  afterChange: invalidateAfterPromptTagAdd,
   afterAdd: refreshAfterTagAdded,
   showToast,
 });
@@ -605,7 +605,7 @@ const cardTagAdd = useCardTagAdd({
   domain: "prompt",
   tagNames,
   reloadTagViews,
-  afterChange: invalidateRelatedPromptsCache,
+  afterChange: invalidateAfterPromptTagAdd,
   afterAdd: refreshAfterTagAdded,
   showToast,
 });
@@ -679,6 +679,11 @@ function closeTrash() {
 // 只清关联提示词快照；图像自己的原图/标签快照与提示词侧的变化无关，不动。
 function invalidateRelatedPromptsCache() {
   invalidateImageSidePromptSnapshots();
+}
+
+/// 主页加标签：本侧详情标签缓存 + 对侧详情快照一起失效（统一收口见 tagInvalidation）。
+function invalidateAfterPromptTagAdd() {
+  invalidateAfterTagAdd("prompt");
 }
 
 // —— 回收站批量操作（参考 pm：全部恢复无确认，清空需确认）——

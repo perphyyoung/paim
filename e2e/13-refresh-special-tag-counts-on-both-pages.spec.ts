@@ -15,10 +15,11 @@
  * 用例 2 的拖拽源标签先用批量入口创建（顺带让筛选区出现该标签）；若批量刷新坏了，用例 1 会先红。
  * 另有首条前置冒烟（不属计数主题）：钉住通用设置面板已还原为单页独占布局仍可打开。
  */
-import { expect, type Page } from "@playwright/test";
+import { expect } from "@playwright/test";
 import {
   cardById,
   closeSettings,
+  dragTagToCard,
   closeSimilaritySettings,
   createPromptViaDialog,
   expectToastAndDismiss,
@@ -37,21 +38,6 @@ import { e2eLog } from "./e2e-logger";
 const NO_TAG = "无标";
 const NO_VEC = "无向";
 const TAG = "e2e-计数标签";
-
-/// 从筛选区把普通标签拖到卡片：pointer 拖拽（move → down → 超阈值 move → up），
-/// 与 `useTagDragToCard` 的实现对应；拖拽源取筛选区那一枚（卡片上可能有同名标签，筛选区在上方）。
-async function dragTagToCard(page: Page, tagName: string, cardText: string): Promise<void> {
-  const chipBox = await page.getByText(tagName, { exact: true }).first().boundingBox();
-  const cardBox = await page.getByText(cardText).first().boundingBox();
-  if (!chipBox || !cardBox) throw new Error(`拖拽源或目标不可见：${tagName} → ${cardText}`);
-  await page.mouse.move(chipBox.x + chipBox.width / 2, chipBox.y + chipBox.height / 2);
-  await page.mouse.down();
-  await page.mouse.move(cardBox.x + cardBox.width / 2, cardBox.y + cardBox.height / 2, {
-    steps: 8,
-  });
-  await page.mouse.up();
-  e2eLog.info(`[step] 已把标签「${tagName}」拖到卡片「${cardText}」`);
-}
 
 // 通用设置面板已还原成单页独占布局：本文件后续用例都只开「相似度设置」面板，
 // 故在此钉住通用面板仍可打开、且已无页签。

@@ -171,6 +171,7 @@
 | 卡片行                      | `size="sm"`，由 CardTagRow 接管测量与「+n」汇聚                                                                                                      |
 | 全屏查看器 / 图像左下角覆盖 | `size="sm"` 只读                                                                                                                                     |
 | 添加标签输入框              | 自动完成下拉 `TagAutocompleteInput`：前缀匹配、匹配片段加粗、↑↓ 导航、Enter 提交、Esc 只关下拉；`z-[125]`，配色同 bg-gray-800 / border-gray-700 浮层 |
+| 写库后缓存失效              | 主页拖拽 / 批量加标签统一走 `invalidateAfterTagAdd(domain)`：清本侧 `imageTagsCache` / `promptTagsCache` 与对侧详情快照；标签管理保存额外清自动完成候选（见 `views/tagInvalidation.ts`） |
 
 ## 四、Toast（全局提示）
 

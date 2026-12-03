@@ -109,8 +109,8 @@ export interface UseCardTagAddOptions {
    */
   reloadTagViews: () => Promise<void> | void;
   /**
-   * 写入成功后的副作用：拖拽加标签同样让「对侧详情」里的标签变旧，
-   * 页面注入缓存作废（与批量入口一致）。
+   * 写入成功后的副作用：拖拽加标签会让「本侧详情标签缓存」与「对侧详情快照」变旧，
+   * 页面注入统一失效函数（与批量入口一致）。
    */
   afterChange?: () => void;
   /**
@@ -148,7 +148,7 @@ export async function addTagToCard(
     await commands.addTag(domain, cardId, tagName);
     // 候选即时补名
     addTagName(tagName);
-    // 实体已变：作废对侧详情持有的快照
+    // 实体已变：本侧详情标签缓存 + 对侧详情快照一起作废
     afterChange?.();
     tagNames.value = { ...tagNames.value, [cardId]: [...(existing ?? []), tagName] };
     showToast(`已添加标签「${tagName}」`, "success");

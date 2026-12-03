@@ -44,6 +44,7 @@
 | 38  | 大 WebP 导入/缩略图/索引慢：全量解码后才缩小              | 旧链路统一 `image::open`（`image-webp` 纯 Rust）解出整幅 RGBA，再 `resize` 到 200 / 1024。改为 WebP 走 libwebp 的**缩放解码**（`WebPDecode` + `use_cropping`/`use_scaling`/`use_threads`），只有非 WebP 或解码失败才回退 `image`。debug 实测 3000×2000 → 200×200：3237ms → 84ms，中间态内存 24MB → ~160KB。lossless 仍逐行重采样（省内存不省 CPU）；重采样器变化会让缩略图/向量有极小差异。                                                            |
 | 39  | 新插入引用在保存前预览显示「已删除」                      | 预览用的是已保存 `detail.images/prompts`，草稿里的新 id 没有映射；e2e 只测保存后阅读态，漏掉保存前预览。修法是选择器带回渲染字段 + 草稿 ref overlay，并用正向断言测预览里的原图。                                                                                                                                                                                                                                                                      |
 | 40  | 状态栏元素存在却被 Playwright 判 hidden                   | role 和 DOM 都在，但空状态容器无最小宽高，bounding box 为 0。修法给状态节点 `min-w-24 min-h-4`；可见性失败先查 computed style / rect，不要猜。                                                                                                                                                                                                                                                                                                         |
+| 41  | 主页拖拽加标签后同侧详情仍是旧标签                        | 拖拽入口只清「对侧详情快照」，漏清本侧 `imageTagsCache` / `promptTagsCache`；详情先开过一次后重开命中旧缓存。修法把失效收口到 `invalidateAfterTagAdd(domain)`，批量与拖拽共用。                                                                                                                                                                                                                                                                       |
 
 ---
 
@@ -1259,3 +1260,33 @@ Playwright 把该 worker 判失败，报错落在 `e2e-helpers.ts::disposeApp` �
 ### 通用约束
 
 空的状态 / 徽标容器要显式给最小尺寸；UI 自动化报 hidden 时先查 computed style 与 rect，不要靠加等待或换定位器猜。
+
+## 41. 主页拖拽加标签后同侧详情仍是旧标签
+
+### 现象
+
+图像 / 提示词主页把筛选区标签拖到卡片后，主页卡片与「无标」计数会刷新，但重开同侧详情时仍显示旧标签列表。
+
+### 根因
+
+`useTagDragToCard` 与 `useBatchTagAdd` 成功后注入的 `afterChange` 只清**对侧详情快照**：
+
+- 图像主页拖拽 → 清 `relatedImagesCache`（提示词详情持有的图像快照）；
+- 提示词主页拖拽 → 清 `relatedPromptsCache`（图像详情持有的提示词快照）。
+
+本侧详情标签来自另一组缓存：`imageTagsCache` / `promptTagsCache`。详情先打开过一次后缓存了空标签，拖拽写库只更新主页的 `tagNames`，没有清本侧缓存，重开详情命中旧值。
+
+### 为什么难发现
+
+现有 e2e 17 已经覆盖「改标签后**对侧**详情重开同步」，所以测试看起来像覆盖了跨详情同步；但它没覆盖同侧详情，e2e 13 的拖拽用例也只断言主页计数。两条入口都只刷新了主页，缺的是「写库成功 → 全部相关详情缓存失效」这个收口点。
+
+### 修法与验证
+
+- 在 `src/views/tagInvalidation.ts` 收口 `invalidateAfterTagAdd(domain)`：清本侧 `imageTagsCache` / `promptTagsCache`，并清对侧详情快照。
+- 图像 / 提示词主页的拖拽与批量入口统一传这个失效函数；标签管理保存继续走 `invalidateAfterTagManager`（额外清候选）。
+- 新增 e2e 51：先打开同侧详情写入空标签缓存，再拖拽加标签，重开详情断言新标签可见。
+- 把 `dragTagToCard` 下沉到 `e2e-helpers.ts`，e2e 13 与 51 共用，避免拖拽助手散落。
+
+### 通用约束
+
+标签写入口的刷新要分成两件事：主页视图重载与详情缓存失效。新增入口时不能只调 `reloadTagViews()`；判断依据是「哪些详情缓存里含有刚改的实体字段」，而不是只判断主页当前显示了什么。
