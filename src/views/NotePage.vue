@@ -28,6 +28,7 @@ import ConfirmDialog from "@/components/ConfirmDialog.vue";
 import MediaCard from "@/components/MediaCard.vue";
 import NestedDetailSlots from "@/components/NestedDetailSlots.vue";
 import SearchBar from "@/components/SearchBar.vue";
+import SearchHighlightText from "@/components/SearchHighlightText.vue";
 import SortGroup from "@/components/SortGroup.vue";
 import TrashOverlay from "@/components/TrashOverlay.vue";
 import { useBatchSelection } from "@/composables/useBatchSelection";
@@ -38,6 +39,7 @@ import { isTextEditingTarget, shortcutOverlayGuard } from "@/utils/overlay";
 import NoteMarkdownView from "@/features/note/components/NoteMarkdownView.vue";
 import NoteReferencePicker from "@/features/note/components/NoteReferencePicker.vue";
 import { buildNoteSourceHtml } from "@/features/note/noteSourceHighlight";
+import { buildNoteSearchView } from "@/features/note/noteSearchHighlight";
 import { useNoteHistory, type NoteHistorySnapshot } from "@/features/note/useNoteHistory";
 import {
   buildNoteRefBlock,
@@ -64,6 +66,7 @@ import {
   writeLocalStorageBoolean,
   writeLocalStorageString,
 } from "@/utils/localStorage";
+import { parseSearch, type ParsedSearch } from "@/utils/searchQuery";
 
 const PAGE_SIZE = 100;
 const SORT_KEY = "note.sortBy";
@@ -87,6 +90,7 @@ const loading = ref(false);
 const loadingMore = ref(false);
 const invalidRegex = ref(false);
 const keyword = ref("");
+const appliedSearch = ref<ParsedSearch>({ search: "", mode: "Substring" });
 const regexMode = ref(readLocalStorageBoolean(REGEX_KEY, false));
 const sortBy = ref(readLocalStorageString(SORT_KEY, "updatedAt", { emptyAsFallback: true }));
 const sortDesc = ref(readLocalStorageBoolean(SORT_DESC_KEY, true));
@@ -103,29 +107,37 @@ let loadSeq = 0;
 let searchTimer: ReturnType<typeof setTimeout> | undefined;
 let autoOpenFirst = true;
 
-function buildQuery(offset: number): NoteListQuery {
+function buildQuery(offset: number, search: ParsedSearch): NoteListQuery {
   return {
     offset,
     limit: PAGE_SIZE,
-    search: keyword.value.trim(),
-    search_mode: regexMode.value ? "Regex" : "Substring",
+    search: search.search,
+    search_mode: search.mode,
     sort: sortBy.value,
     desc: sortDesc.value,
   };
 }
 
 const hasMore = computed(() => items.value.length < total.value);
+const noteRows = computed(() =>
+  items.value.map((note) => ({
+    note,
+    ...buildNoteSearchView(note, appliedSearch.value),
+  })),
+);
 const searchPlaceholder = computed(() => `搜索标题/正文 · 共 ${total.value} 条`);
 const regexSearchPlaceholder = computed(() => `正则搜索标题/正文 · 共 ${total.value} 条`);
 const searchDescription = computed(() => `共 ${total.value} 条笔记`);
 
 async function load(reset: boolean) {
   const my = ++loadSeq;
+  const parsed = parseSearch(keyword.value, regexMode.value);
   if (reset) loading.value = true;
   else loadingMore.value = true;
   try {
-    const result = await commands.listNotesPage(buildQuery(reset ? 0 : items.value.length));
+    const result = await commands.listNotesPage(buildQuery(reset ? 0 : items.value.length, parsed));
     if (my !== loadSeq) return;
+    appliedSearch.value = parsed;
     invalidRegex.value = result.invalid_regex;
     total.value = result.total;
     items.value = reset ? result.items : [...items.value, ...result.items];
@@ -846,7 +858,7 @@ const batch = useBatchSelection(
     const item = items.value[index];
     if (item) selectNote(item);
   },
-  async () => commands.listNoteIds(buildQuery(0)),
+  async () => commands.listNoteIds(buildQuery(0, parseSearch(keyword.value, regexMode.value))),
 );
 
 function selectPreviewText(preview: HTMLElement): void {
@@ -1184,23 +1196,23 @@ onUnmounted(() => {
 
           <template v-else>
             <div
-              v-for="(note, index) in items"
-              :key="note.id"
+              v-for="(row, index) in noteRows"
+              :key="row.note.id"
               role="listitem"
               tabindex="0"
               class="group relative flex cursor-pointer border-b border-gray-700/60 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-500"
               :class="[
                 listCollapsed ? 'justify-center px-2 py-2' : 'gap-3 px-3 py-3',
-                selectedId === note.id ? 'bg-gray-700/60' : 'hover:bg-gray-700/40',
+                selectedId === row.note.id ? 'bg-gray-700/60' : 'hover:bg-gray-700/40',
               ]"
-              :aria-current="selectedId === note.id ? 'true' : undefined"
-              @click="batch.onCardClick($event, index, note.id)"
+              :aria-current="selectedId === row.note.id ? 'true' : undefined"
+              @click="batch.onCardClick($event, index, row.note.id)"
               @mousedown="batch.onCardMouseDown"
-              @keydown.enter.self="selectNote(note)"
-              @keydown.space.prevent.self="selectNote(note)"
+              @keydown.enter.self="selectNote(row.note)"
+              @keydown.space.prevent.self="selectNote(row.note)"
             >
               <span
-                v-if="selectedId === note.id"
+                v-if="selectedId === row.note.id"
                 class="absolute inset-y-0 left-0 w-0.5 bg-blue-500"
                 aria-hidden="true"
               ></span>
@@ -1213,22 +1225,22 @@ onUnmounted(() => {
                     ? 'opacity-100'
                     : 'opacity-0 group-hover:opacity-100 focus-visible:opacity-100'
                 "
-                :checked="batch.isSelected(note.id)"
-                :aria-label="`选择笔记 ${noteDisplayTitle(note)}`"
-                @click.stop="batch.onCheckSelect(index, note.id)"
+                :checked="batch.isSelected(row.note.id)"
+                :aria-label="`选择笔记 ${noteDisplayTitle(row.note)}`"
+                @click.stop="batch.onCheckSelect(index, row.note.id)"
               />
               <img
-                v-if="cardThumb(note)"
-                :src="cardThumb(note)"
+                v-if="cardThumb(row.note)"
+                :src="cardThumb(row.note)"
                 alt=""
-                :title="listCollapsed ? noteDisplayTitle(note) : undefined"
+                :title="listCollapsed ? noteDisplayTitle(row.note) : undefined"
                 class="h-10 w-10 shrink-0 rounded-md border border-gray-700 object-cover"
                 decoding="async"
               />
               <div
                 v-else
                 class="flex h-10 w-10 shrink-0 items-center justify-center rounded-md border border-gray-700 bg-gray-900/50 text-gray-500"
-                :title="listCollapsed ? noteDisplayTitle(note) : undefined"
+                :title="listCollapsed ? noteDisplayTitle(row.note) : undefined"
               >
                 <svg
                   viewBox="0 0 24 24"
@@ -1246,15 +1258,15 @@ onUnmounted(() => {
                 </svg>
               </div>
               <span v-if="listCollapsed" class="visually-hidden">
-                {{ noteDisplayTitle(note) }}
+                {{ noteDisplayTitle(row.note) }}
               </span>
               <div v-if="!listCollapsed" class="min-w-0 flex-1">
                 <div class="flex items-center gap-1">
                   <span class="truncate text-[length:var(--fs-12)] font-medium text-gray-100">
-                    {{ noteDisplayTitle(note) }}
+                    <SearchHighlightText :segments="row.titleSegments" />
                   </span>
                   <span
-                    v-if="note.is_favorite"
+                    v-if="row.note.is_favorite"
                     role="img"
                     aria-label="已收藏"
                     class="shrink-0 text-amber-400"
@@ -1262,8 +1274,14 @@ onUnmounted(() => {
                     ★
                   </span>
                 </div>
-                <!-- 第二行暂时留空，后续用于标签。 -->
-                <div class="min-h-4"></div>
+                <div
+                  v-if="appliedSearch.search && row.bodySegments.length"
+                  class="truncate text-[length:var(--fs-11)] text-gray-500"
+                >
+                  <SearchHighlightText :segments="row.bodySegments" />
+                </div>
+                <!-- 无搜索命中时第二行留空，后续用于标签。 -->
+                <div v-else class="min-h-4"></div>
               </div>
             </div>
             <div v-if="loadingMore" class="px-4 py-3 text-center text-xs text-gray-500">
