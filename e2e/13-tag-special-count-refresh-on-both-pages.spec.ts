@@ -22,6 +22,7 @@ import {
   dragTagToCard,
   closeSimilaritySettings,
   createPromptViaDialog,
+  enterBatchMode,
   expectToastAndDismiss,
   findPromptIdByContent,
   gotoImagesPage,
@@ -56,7 +57,30 @@ test("提示词主页批量添加标签后：无标计数随之刷新（chip 消
   await expect(specialTagChip(page, NO_TAG)).toBeVisible();
   e2eLog.info("[step] 新建提示词无标签，无标 chip 可见");
 
-  const input = await openBatchAddTagDialog(page, content);
+  await enterBatchMode(page, content);
+  const toolbar = page.getByRole("toolbar", { name: "批量操作", exact: true });
+  await expect(toolbar).toBeVisible();
+  await expect(toolbar.getByRole("group", { name: "选择操作", exact: true })).toBeVisible();
+  await expect(toolbar.getByRole("group", { name: "常规操作", exact: true })).toBeVisible();
+  await expect(toolbar.getByRole("group", { name: "危险操作", exact: true })).toBeVisible();
+  await expect(toolbar.getByRole("separator")).toHaveCount(3);
+  await expect(toolbar.getByRole("button", { name: "切换收藏", exact: true })).not.toHaveAttribute(
+    "aria-pressed",
+    /.+/,
+  );
+  await expect(toolbar.getByRole("button", { name: "添加标签", exact: true })).toHaveClass(
+    /action-primary/,
+  );
+  await expect(toolbar.getByRole("button", { name: "切换收藏", exact: true })).toHaveClass(
+    /action-favorite/,
+  );
+  await expect(toolbar.getByRole("button", { name: "删除到回收站", exact: true })).toHaveClass(
+    /action-danger/,
+  );
+
+  await toolbar.getByRole("button", { name: "添加标签", exact: true }).click();
+  const input = page.getByPlaceholder("标签名", { exact: true });
+  await expect(input).toBeVisible();
   await input.fill(TAG);
   await input.press("Enter");
   await expectToastAndDismiss(page, "已为 1 个提示词添加标签");

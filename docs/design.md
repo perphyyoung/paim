@@ -98,6 +98,13 @@
 - 文字操作保持红字常态（清除类动作需要静止可见），hover 只加深底色 / 提亮文字。
 - 新增删除入口先归类，再按对应行取 class；不要混用（例如把批量删除改成「灰 → hover 红」）。
 
+### 批量操作栏（`BatchActionBar`）
+
+- 用 `role="toolbar"` + `aria-label="批量操作"`，内部按「选择操作 / 常规操作 / 危险操作 / 退出」分成 `role="group"`，组间用 `role="separator" aria-orientation="vertical"` 分隔；容器保留 `focusgroup="toolbar wrap"`，不支持的 WebView 用 roving tabindex 退回。
+- 视觉层级不只靠颜色：全选 / 反选用中性描边，添加标签用蓝色实心，切换收藏用琥珀描边 + 星形图标，删除到回收站用红色实心 + 垃圾桶图标，取消用弱文字；按钮保留可见文字，图标 `aria-hidden="true"` 不改可访问名。
+- `切换收藏` 是集合级翻转，不加 `aria-pressed`；批量删除仍需走既有 danger 确认弹窗，工具栏红色只是危险入口，不替代确认。
+- hover 限定在 `@media (hover: hover)`，transition 限定在 `@media (prefers-reduced-motion: no-preference)`；按钮最小 24×24，粗指针下放大到 40×40。
+
 ### 状态与展示色（表达状态，非操作按钮）
 
 | 状态/用途          | 色（Tailwind class）                                                    | 示例                                             |
