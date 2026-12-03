@@ -180,7 +180,7 @@
 | 全屏查看器 / 图像左下角覆盖 | `size="sm"` 只读                                                                                                                                     |
 | 添加标签输入框              | 自动完成下拉 `TagAutocompleteInput`：前缀匹配、匹配片段加粗、↑↓ 导航、Enter 提交、Esc 只关下拉；`z-[125]`，配色同 bg-gray-800 / border-gray-700 浮层 |
 | 搜索说明浮层                | 普通主页 Teleport 到 body 并用 `ModalZ.contextMenu`；`SearchBar.helpTeleport` 布尔 prop 必须显式默认 `true`（Vue 未传 Boolean prop 会得到 `false`，会让主页浮层留在 `#app` 内被标签 / 卡片盖住）；原生 `<dialog>`（笔记搜索面板）内传 `false` 改为原地渲染，top layer 内按 DOM 层级覆盖；浮层 Esc 处理必须 `preventDefault()`，否则 modal dialog 会随默认行为一起关闭 |
-| 最近搜索词                  | 图像 / 提示词 / 笔记三入口共用 `features/search/recentSearches.ts`，最多 10 条，JSON 存 `paim.search.recent.v1`，不进偏好导出；查询生效后置顶去重，连续输入的前缀词在 5 秒内合并为最长词，localStorage 写入去抖 500ms 并在 `pagehide` 时 flush。主页点击输入框或时钟按钮展开，笔记搜索面板进入即展开；支持回填、单删、清空。浮层层级规则同搜索说明，浮层与内部列表均 `overscroll-behavior: contain`，滚动历史不带动背后内容 |
+| 最近搜索词                  | 图像 / 提示词 / 笔记三入口共用 `features/search/recentSearches.ts`，最多 10 条，JSON 存 `paim.search.recent.v1`，不进偏好导出；查询生效后置顶去重，连续输入的前缀词在 5 秒内合并为最长词，localStorage 写入去抖 500ms 并在 `pagehide` 时 flush。输入法组合期间不 emit 关键词、不搜索、不写历史，只在 `compositionend` 提交最终词；`Enter` 检查 `isComposing`，并用 `compositionend` 与 `Enter` 的 `event.timeStamp` 50ms 窗口兜住 Safari 乱序，不使用已弃用 `keyCode`。主页点击输入框或时钟按钮展开，笔记搜索面板进入即展开；支持回填、单删、清空。浮层层级规则同搜索说明，浮层与内部列表均 `overscroll-behavior: contain`，滚动历史不带动背后内容 |
 | 写库后缓存失效              | 主页拖拽 / 批量加标签统一走 `invalidateAfterTagAdd(domain)`：清本侧 `imageTagsCache` / `promptTagsCache` 与对侧详情快照；标签管理保存额外清自动完成候选（见 `views/tagInvalidation.ts`） |
 
 ## 四、Toast（全局提示）

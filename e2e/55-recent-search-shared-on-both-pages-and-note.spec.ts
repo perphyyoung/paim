@@ -100,3 +100,38 @@ test("笔记搜索历史滚动不带动背后的笔记预览", async ({ page }) 
   await expect.poll(() => recentList.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
   expect(await preview.evaluate((el) => el.scrollTop)).toBe(before);
 });
+
+test("输入法组合中间态不写入搜索历史", async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem("paim.search.recent.v1", JSON.stringify([{ q: "已有词", regex: false }]));
+  });
+  await page.reload();
+  await gotoNotesPage(page);
+
+  const panel = await openNoteSearch(page);
+  const input = panel.getByLabel("搜索笔记", { exact: true });
+  await input.evaluate((el) => {
+    const target = el as HTMLInputElement;
+    target.dispatchEvent(new CompositionEvent("compositionstart", { bubbles: true }));
+    for (const value of ["hsj", "hsjw"]) {
+      target.value = value;
+      target.dispatchEvent(
+        new InputEvent("input", { bubbles: true, data: value, isComposing: true }),
+      );
+    }
+    target.value = "红酒";
+    target.dispatchEvent(new CompositionEvent("compositionend", { bubbles: true, data: "红酒" }));
+    target.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+  });
+
+  await expect(input).toHaveValue("红酒");
+  await expect(panel).toBeVisible();
+  const group = panel.getByRole("group", { name: "最近搜索", exact: true });
+  if ((await group.count()) === 0) {
+    await panel.getByRole("button", { name: "最近搜索", exact: true }).click();
+  }
+  await expect(group.getByRole("button", { name: "红酒", exact: true })).toBeVisible();
+  await expect(group.getByRole("button", { name: "hsj", exact: true })).toHaveCount(0);
+  await expect(group.getByRole("button", { name: "hsjw", exact: true })).toHaveCount(0);
+  e2eLog.info("[step] IME 中间态与确认 Enter 未写入搜索历史");
+});

@@ -36,6 +36,8 @@ const emit = defineEmits<{
 
 const barRef = ref<HTMLElement | null>(null);
 const searchInput = ref<HTMLInputElement | null>(null);
+const composing = ref(false);
+let lastCompositionEndAt: number | null = null;
 const helpRef = ref<InstanceType<typeof SearchHelpPopover> | null>(null);
 const recentPanelRef = ref<HTMLElement | null>(null);
 const recentOpen = ref(false);
@@ -58,6 +60,24 @@ defineExpose({
 function clear() {
   emit("update:modelValue", "");
   searchInput.value?.focus();
+}
+
+function onCompositionStart(): void {
+  composing.value = true;
+}
+
+function onCompositionEnd(e: Event): void {
+  composing.value = false;
+  lastCompositionEndAt = e.timeStamp;
+  closeRecent();
+  emit("update:modelValue", (e.target as HTMLInputElement).value);
+}
+
+function onInput(e: Event): void {
+  const event = e as InputEvent;
+  if (composing.value || event.isComposing) return;
+  closeRecent();
+  emit("update:modelValue", (e.target as HTMLInputElement).value);
 }
 
 function openRecent() {
@@ -116,7 +136,17 @@ function focusRecent(index: number): void {
 }
 
 function onKeydown(e: KeyboardEvent): void {
-  if (!recentOpen.value || e.isComposing) return;
+  // Safari 可能先派发 compositionend 再派发确认 Enter；用事件时间戳窗口拦截，不用已弃用 keyCode。
+  const confirmingImeEnter =
+    e.key === "Enter" &&
+    lastCompositionEndAt !== null &&
+    Math.abs(e.timeStamp - lastCompositionEndAt) < 50;
+  if (e.isComposing || confirmingImeEnter) {
+    e.preventDefault();
+    e.stopPropagation();
+    return;
+  }
+  if (!recentOpen.value) return;
   if (e.key === "Escape") {
     e.preventDefault();
     e.stopPropagation();
@@ -185,10 +215,9 @@ onBeforeUnmount(() => {
       :aria-describedby="description ? descriptionId : undefined"
       title="聚焦搜索 (Ctrl+F)"
       class="min-w-0 flex-1 bg-transparent px-1 py-2 text-sm text-gray-200 placeholder-gray-500 focus:outline-none"
-      @input="
-        closeRecent();
-        emit('update:modelValue', ($event.target as HTMLInputElement).value);
-      "
+      @input="onInput"
+      @compositionstart="onCompositionStart"
+      @compositionend="onCompositionEnd"
       @click="openRecent"
     />
     <button
