@@ -17,6 +17,7 @@
 | [七、多行输入自适应](#七多行输入自适应) | `.textarea-autogrow` 的用法：min/max 用 `lh` 表达，`rows` 只作降级兜底 |
 | [八、卡片（MediaCard）](#八卡片mediacard) | 全站唯一方卡：三变体（主页/相似度/回收站）、整卡遮罩、文字对齐与场景 props 映射 |
 | [九、笔记主页](#九笔记主页) | 双栏面板、右上角工具栏、源码 / 分栏 / 预览、固定状态栏与引用卡片 |
+| [十、统计弹窗](#十统计弹窗) | 实时统计、两域汇总卡、语义化三列表格、窄容器卡片化与键盘滚动 |
 
 ## 一、铁律
 
@@ -396,3 +397,11 @@ showToast(message, type?, duration?); // type 默认 "info"；duration 缺省按
 - 源码区的 `[[paim:...]]` 占位符使用透明 textarea + `aria-hidden` 高亮层：图像蓝、提示词紫、坏引用红底与波浪下划线。高亮层不插入任何额外字符，也不给 placeholder span 加 padding / border / margin；两层共享字体、padding、line-height、换行规则与滚动条占位并同步滚动，避免视觉错位。textarea 仍是唯一可聚焦、可编辑、可被读屏读取的控件。
 - 列表行 hover / 选中 / 焦点反馈保持一致；选中态同时用底色、左侧 2px 蓝条和 `aria-current`，不只靠颜色。
 - 交互过渡控制在 120ms；`prefers-reduced-motion: reduce` 下取消缩放与位移。
+
+## 十、统计弹窗
+
+- `StatsModal` 每次打开实时查询 `get_statistics`，不缓存；标题区说明「实时读取」，关闭按钮 32×32 且支持 Esc / 点击遮罩关闭，打开时聚焦关闭按钮，关闭后把焦点还给原触发元素。
+- 顶部用两张汇总卡展示提示词 / 图像总数，数字用等宽数字；下方保留单张语义化三列表格（`统计项` / `提示词` / `图像`），首列用 `th[scope=row]`，表格带 caption，滚动容器 `role="region"` + `aria-label="统计表格"` + `tabindex="0"`。
+- 表头纵向 sticky，行头横向 sticky；分组末行用较亮分隔线，共用项两侧都有数字，缺项格显示 `-` 并在弹窗底部解释含义。提示词列用紫色、图像列用蓝色，颜色只辅助区分域，数值本身仍靠列头与表头语义表达。
+- 表格容器用 `container-type: inline-size`；窄于 28rem 时表头隐藏、每行转为两列卡片，单元格用 `::before` 注入「提示词 / 图像」标签，缺项格不加标签，避免读屏重复。
+- hover 仅在 `@media (hover: hover)` 生效，transition 仅在 `prefers-reduced-motion: no-preference` 生效；粗指针下关闭按钮扩大到 44×44。

@@ -4,6 +4,7 @@
  * 单表三列：统计项 / 提示词 / 图像；行分三段——① 非特殊标签 ② 两域同名的特殊标签 ③ 仅某一域有的特殊标签。
  * 段 ① ② 两域逐行对应（这是「同名项同一高度」的实现方式）；段 ③ 缺的一侧渲染 `-`。
  * 这里断言的是表格语义（列头、行序、`-` 的含义），不是像素级对齐——同一 `<tr>` 天然同高。
+ * 统计弹窗重做后保留单表语义，并补表格容器 region / 表头 / 行头的无障碍语义。
  */
 import { expect } from "@playwright/test";
 import { test } from "./e2e-helpers";
@@ -37,6 +38,8 @@ test("统计弹窗：三列表格，名称列按三段排序，本域无此项�
   await expect(stats).toBeVisible();
   const table = stats.getByRole("table");
   await expect(table).toBeVisible();
+  await expect(stats.getByRole("region", { name: "统计表格", exact: true })).toBeVisible();
+  await expect(table).toHaveAccessibleName("基础与特殊标签统计");
   e2eLog.info("[step] 统计弹窗已打开");
 
   await expect(table.getByRole("columnheader")).toHaveText(["统计项", "提示词", "图像"]);
@@ -46,24 +49,21 @@ test("统计弹窗：三列表格，名称列按三段排序，本域无此项�
   await expect(rows).toHaveCount(EXPECTED_ORDER.length + 1);
   for (const [i, name] of EXPECTED_ORDER.entries()) {
     // 行序即被测点（三段划分），故按序号取数据行；行内首格是「统计项」列
-    await expect(
-      rows
-        .nth(i + 1)
-        .getByRole("cell")
-        .first(),
-    ).toHaveText(name);
+    await expect(rows.nth(i + 1).getByRole("rowheader")).toHaveText(name);
   }
   e2eLog.info(`[step] ${EXPECTED_ORDER.length} 行顺序与三段划分一致`);
 
   // 本域无此项 ⇒ 该列格为 `-`；两域都有 ⇒ 两侧都是计数。整行一次断言（列序＝统计项 / 提示词 / 图像，即语义）
-  const rowCells = (name: string) => rows.filter({ hasText: name }).getByRole("cell");
+  const row = (name: string) => rows.filter({ hasText: name });
   for (const name of PROMPT_ONLY) {
-    await expect(rowCells(name)).toHaveText([name, /^\d+$/, "-"]);
+    await expect(row(name).getByRole("rowheader")).toHaveText(name);
+    await expect(row(name).getByRole("cell")).toHaveText([/^\d+$/, "-"]);
   }
   for (const name of IMAGE_ONLY) {
-    await expect(rowCells(name)).toHaveText([name, "-", /^\d+$/]);
+    await expect(row(name).getByRole("rowheader")).toHaveText(name);
+    await expect(row(name).getByRole("cell")).toHaveText(["-", /^\d+$/]);
   }
-  await expect(rowCells("无向")).toHaveText(["无向", /^\d+$/, /^\d+$/]);
+  await expect(row("无向").getByRole("cell")).toHaveText([/^\d+$/, /^\d+$/]);
   e2eLog.info("[step] 缺项格为 `-`，两域共有的项两侧均为计数");
 
   await stats.getByTitle("关闭", { exact: true }).click();
