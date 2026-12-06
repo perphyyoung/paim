@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { hasBlockingOverlay, isTextEditingTarget, shortcutOverlayGuard } from "@/utils/overlay";
+import { hasBlockingOverlay, shortcutOverlayGuard } from "@/utils/overlay";
 
 const visibleRect = [{}] as unknown as DOMRectList;
 
@@ -56,21 +56,5 @@ describe("blocking overlay guard", () => {
       shortcutOverlayGuard(keyA({ tagName: "DIV" } as unknown as EventTarget, preventBody)),
     ).toBe("stop");
     expect(preventBody).toHaveBeenCalledOnce();
-  });
-
-  it("识别文本编辑控件但放行复选框", () => {
-    expect(isTextEditingTarget({ tagName: "TEXTAREA" } as unknown as EventTarget)).toBe(true);
-    expect(
-      isTextEditingTarget({ tagName: "INPUT", type: "search" } as unknown as EventTarget),
-    ).toBe(true);
-    expect(
-      isTextEditingTarget({ tagName: "INPUT", type: "checkbox" } as unknown as EventTarget),
-    ).toBe(false);
-    expect(
-      isTextEditingTarget({
-        tagName: "DIV",
-        isContentEditable: true,
-      } as unknown as EventTarget),
-    ).toBe(true);
   });
 });

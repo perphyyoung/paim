@@ -1,5 +1,6 @@
 import { onActivated, onDeactivated, type Ref } from "vue";
-import { isTextEditingTarget, shortcutOverlayGuard } from "@/utils/overlay";
+import { shortcutOverlayGuard } from "@/utils/overlay";
+import { isTextEditingTarget } from "@/utils/focus";
 
 /**
  * 页面局部快捷键（提示词/图像主页）：

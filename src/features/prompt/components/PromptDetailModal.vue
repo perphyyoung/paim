@@ -987,7 +987,7 @@ async function onPickerImported() {
             <div class="flex items-center">
               <button
                 type="button"
-                class="flex h-7 w-7 items-center justify-center rounded-full border transition-all duration-200"
+                class="flex h-7 w-7 items-center justify-center rounded-full border transition-all duration-200 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-400"
                 :class="
                   current?.is_favorite
                     ? 'border-transparent bg-gradient-to-br from-amber-500 to-amber-400 text-white'
@@ -1007,7 +1007,7 @@ async function onPickerImported() {
             </div>
             <div class="flex items-center">
               <label
-                class="relative inline-block h-6 w-11"
+                class="safe-toggle relative inline-block h-6 w-11"
                 :title="current?.is_safe ? '安全' : '敏感'"
               >
                 <input
@@ -1364,5 +1364,10 @@ async function onPickerImported() {
 }
 .insert-after {
   box-shadow: inset -4px 0 0 0 #3b82f6;
+}
+
+.safe-toggle:has(input:focus-visible) > span:first-of-type {
+  outline: 2px solid #60a5fa;
+  outline-offset: 2px;
 }
 </style>

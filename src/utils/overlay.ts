@@ -4,6 +4,8 @@
  * 自定义 dialog 只声明 aria-modal 并不会让背景 inert；页面级 Ctrl+A 等快捷键
  * 必须显式检查当前是否有可见阻塞浮层，避免作用于后台主页。
  */
+import { isTextEditingTarget } from "./focus";
+
 const OVERLAY_SELECTOR = [
   '[aria-modal="true"]',
   '[role="dialog"]',
@@ -12,8 +14,6 @@ const OVERLAY_SELECTOR = [
   '[role="listbox"]',
   "[data-shortcut-blocker]",
 ].join(",");
-
-const TEXT_INPUT_TYPES = new Set(["text", "search", "email", "url", "tel", "password", "number"]);
 
 function isVisible(el: HTMLElement): boolean {
   if (!el.getClientRects().length) return false;
@@ -36,15 +36,6 @@ export function hasBlockingOverlay(): boolean {
 /** 导航快捷键可收起的浮层（详情 / 设置 / 统计 / 帮助）带 data-navigation-dismiss。 */
 export function hasNavigationBlockingOverlay(): boolean {
   return visibleOverlays().some((el) => !el.hasAttribute("data-navigation-dismiss"));
-}
-
-export function isTextEditingTarget(target: EventTarget | null): boolean {
-  const el = target as HTMLElement | null;
-  if (!el || typeof el.tagName !== "string") return false;
-  if (el.isContentEditable) return true;
-  if (el.tagName === "TEXTAREA" || el.tagName === "SELECT") return true;
-  if (el.tagName === "INPUT") return TEXT_INPUT_TYPES.has((el as HTMLInputElement).type);
-  return false;
 }
 
 export type ShortcutGuardResult = "run" | "native" | "stop";

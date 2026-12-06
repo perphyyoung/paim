@@ -310,6 +310,7 @@ showToast(message, type?, duration?); // type 默认 "info"；duration 缺省按
 
 ### 输入场景的特殊处理
 
+- **详情导航键盘判断**：`NavAndIndex` 的方向键只在文本编辑态停用（`utils/focus.ts` 的 `isTextEditingTarget`：textarea / select / 文本型 input / `contenteditable` / textbox 类 role）；按钮、收藏按钮、安全评级 checkbox 保持原生焦点，但 `← / → / Home / End` 仍能切上一条 / 下一条。隐藏 checkbox 用 `label:has(input:focus-visible)` 把 focus ring 画到可见轨道上。
 - **TagManagerModal 内嵌 InlineDialog**：输入态（新建/重命名标签、组）传 `:close-on-overlay="false"`，点遮罩无操作，只能点「取消」；确认态（删除标签/组）保持支持点遮罩关闭。
 - **ImageDetailModal 内嵌 InlineDialog**（新建提示词）：传 `:close-on-overlay="false"`，点遮罩无操作，只能点「取消」。
 - **BatchActionBar 添加标签弹窗**：手写输入弹层，遮罩无关闭逻辑，点遮罩无操作，只能点「取消」。

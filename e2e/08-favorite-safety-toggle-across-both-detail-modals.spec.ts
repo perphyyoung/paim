@@ -22,7 +22,9 @@ import {
   findPromptIdByContent,
   getImageFlags,
   getPromptFlags,
+  gotoImagesPage,
   gotoPromptsPage,
+  navIndexInput,
   openImageDetail,
   openPromptDetail,
   specialTagChip,
@@ -159,4 +161,64 @@ test("提示词详情切换安全评级：弹窗即时反馈 + 落库 + 关闭�
   await closeDetail(detail);
   await expect(specialTagChip(page, "敏感")).toBeHidden({ timeout: 5_000 });
   e2eLog.info("[step] 提示词详情：安全评级已切回");
+});
+
+test("提示词详情切换安全 / 收藏后仍可左右导航", async ({ page }) => {
+  await gotoPromptsPage(page);
+  const stamp = Date.now();
+  await createPromptViaDialog(page, `e2e 导航提示词 A ${stamp}`);
+  await createPromptViaDialog(page, `e2e 导航提示词 B ${stamp}`);
+  let detail = await openPromptDetail(page, `e2e 导航提示词 B ${stamp}`);
+  const idx = navIndexInput(detail);
+
+  await expect(idx).toHaveValue("1");
+  await detail.getByTitle("安全", { exact: true }).click();
+  await expect(detail.getByRole("checkbox", { name: "安全评级", exact: true })).toBeChecked({
+    checked: false,
+  });
+  await page.keyboard.press("ArrowRight");
+  await expect(idx).toHaveValue("2");
+  await expectToastAndDismiss(page, "已标记为敏感");
+  e2eLog.info("[step] 安全开关聚焦时 → 仍能导航");
+
+  await detail.getByTitle("收藏", { exact: true }).click();
+  await expect(detail.getByRole("button", { name: "收藏", exact: true })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await page.keyboard.press("ArrowLeft");
+  await expect(idx).toHaveValue("1");
+  e2eLog.info("[step] 收藏按钮聚焦时 ← 仍能导航");
+
+  await closeDetail(detail);
+});
+
+test("图像详情切换安全 / 收藏后仍可左右导航", async ({ page, app }) => {
+  await gotoImagesPage(page);
+  const stamp = Date.now();
+  await uploadImageWithPrompt(page, `e2e 导航图像 A ${stamp}`, app.mockImagePath);
+  await uploadImageWithPrompt(page, `e2e 导航图像 B ${stamp}`, app.mockImagePath);
+  const detail = await openImageDetail(page, `e2e 导航图像 B ${stamp}`);
+  const idx = navIndexInput(detail);
+
+  await expect(idx).toHaveValue("1");
+  await detail.getByTitle("安全", { exact: true }).click();
+  await expect(detail.getByRole("checkbox", { name: "安全评级", exact: true })).toBeChecked({
+    checked: false,
+  });
+  await page.keyboard.press("ArrowRight");
+  await expect(idx).toHaveValue("2");
+  await expectToastAndDismiss(page, "已标记为敏感");
+  e2eLog.info("[step] 图像安全开关聚焦时 → 仍能导航");
+
+  await detail.getByTitle("收藏", { exact: true }).click();
+  await expect(detail.getByRole("button", { name: "收藏", exact: true })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await page.keyboard.press("ArrowLeft");
+  await expect(idx).toHaveValue("1");
+  e2eLog.info("[step] 图像收藏按钮聚焦时 ← 仍能导航");
+
+  await closeDetail(detail);
 });

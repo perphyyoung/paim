@@ -884,7 +884,7 @@ const fmtLocal = formatLocalTime;
             <div class="flex items-center">
               <button
                 type="button"
-                class="flex h-7 w-7 items-center justify-center rounded-full border transition-all duration-200"
+                class="flex h-7 w-7 items-center justify-center rounded-full border transition-all duration-200 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-400"
                 :class="
                   current?.is_favorite
                     ? 'border-transparent bg-gradient-to-br from-amber-500 to-amber-400 text-white'
@@ -904,7 +904,7 @@ const fmtLocal = formatLocalTime;
             </div>
             <div class="flex items-center">
               <label
-                class="relative inline-block h-6 w-11"
+                class="safe-toggle relative inline-block h-6 w-11"
                 :title="current?.is_safe ? '安全' : '敏感'"
               >
                 <input
@@ -1147,3 +1147,10 @@ const fmtLocal = formatLocalTime;
 
   <!-- 编辑提示词：走与相似结果同一个「嵌套提示词槽」（见上方注释），不再另开实例 -->
 </template>
+
+<style scoped>
+.safe-toggle:has(input:focus-visible) > span:first-of-type {
+  outline: 2px solid #60a5fa;
+  outline-offset: 2px;
+}
+</style>

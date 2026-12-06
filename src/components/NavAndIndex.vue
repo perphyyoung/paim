@@ -19,6 +19,7 @@
  */
 import { onMounted, onUnmounted, ref, watch } from "vue";
 import { parse1basedIndexInput } from "@/utils/navIndex";
+import { isTextEditingTarget } from "@/utils/focus";
 
 const props = defineProps<{
   /** 当前项序号（1-based） */
@@ -67,11 +68,10 @@ function cancelIndexInput() {
   indexInput.value?.blur();
 }
 
-// 键盘导航（无 Esc）：编辑输入时（input/textarea/select）不劫持，被上层盖住时整体停用
+// 键盘导航（无 Esc）：只避开文本编辑态；按钮 / 复选框保留焦点但仍可导航
 function onNavKeydown(e: KeyboardEvent) {
   if (props.disabled) return;
-  const tag = (e.target as HTMLElement | null)?.tagName;
-  if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
+  if (isTextEditingTarget(e.target)) return;
   const action: "first" | "prev" | "next" | "last" | null =
     e.key === "ArrowLeft"
       ? "prev"
