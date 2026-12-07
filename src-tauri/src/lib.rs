@@ -246,11 +246,7 @@ pub fn run() {
       #[cfg(desktop)]
       if std::env::var("PAIM_DATA_DIR").is_err() {
         app.handle().plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
-          if let Some(w) = app.get_webview_window("main") {
-            let _ = w.show();
-            let _ = w.unminimize();
-            let _ = w.set_focus();
-          }
+          commands::main_window::show_main_window(app);
         }))?;
       }
 
@@ -302,35 +298,19 @@ pub fn run() {
           .menu(&menu)
           .show_menu_on_left_click(false)
           .on_menu_event(|app, event| match event.id.as_ref() {
-            "show" => {
-              if let Some(w) = app.get_webview_window("main") {
-                let _ = w.show();
-                let _ = w.unminimize();
-                let _ = w.set_focus();
-              }
-            }
+            "show" => commands::main_window::show_main_window(app),
             "quit" => app.exit(0),
             _ => {}
           })
           .on_tray_icon_event(|tray, event| {
-            // 左键单击按可见性 toggle：隐藏 → 显示并聚焦；可见 → 隐藏。
-            // 不能用 is_focused 参与判断：点击托盘时主窗口已先失焦，恒走显示分支导致无法隐藏
+            // 左键：正看着才收回，后台 / 最小化 / 托盘中一律唤起并置前（见 main_window.rs）。
             if let TrayIconEvent::Click {
               button: MouseButton::Left,
               button_state: MouseButtonState::Up,
               ..
             } = event
             {
-              let app = tray.app_handle();
-              if let Some(w) = app.get_webview_window("main") {
-                if w.is_visible().unwrap_or(false) {
-                  let _ = w.hide();
-                } else {
-                  let _ = w.show();
-                  let _ = w.unminimize();
-                  let _ = w.set_focus();
-                }
-              }
+              commands::main_window::toggle_from_tray(tray.app_handle());
             }
           })
           .build(app)?;
@@ -338,9 +318,14 @@ pub fn run() {
         // 拦截 X 关闭：转为隐藏到托盘；最小化按钮行为不变
         let close_window = main_window.clone();
         main_window.on_window_event(move |event| {
-          if let tauri::WindowEvent::CloseRequested { api, .. } = event {
-            api.prevent_close();
-            let _ = close_window.hide();
+          match event {
+            tauri::WindowEvent::CloseRequested { api, .. } => {
+              api.prevent_close();
+              let _ = close_window.hide();
+            }
+            // 托盘左键先夺焦，判定前台要靠「刚刚失过焦」而不是 is_focused。
+            tauri::WindowEvent::Focused(false) => commands::main_window::note_blur(),
+            _ => {}
           }
         });
       }

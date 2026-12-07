@@ -308,6 +308,12 @@ showToast(message, type?, duration?); // type 默认 "info"；duration 缺省按
 
 > 全屏查看器跑在独立窗口里（`commands/image_fullscreen.rs`），不参与主窗口的 z 层级，故上面的主窗口 z 表中没有它。
 
+### 主窗口与托盘
+
+- 关闭按钮隐藏主窗口到托盘；右键菜单「显示主窗口」、二次启动与托盘左键唤起都走 `commands/main_window.rs` 的 `show_main_window()`：`show + unminimize + set_focus`。
+- 托盘左键判定由 `toggle_from_tray()` 统一处理：只有「可见 + 未最小化 + 1 秒内失焦」才收回托盘；最小化、托盘中、被别的窗口压住都唤起并置前。点击托盘会先夺焦，不能用 `is_focused()` 判断。
+- 主窗口 `WindowEvent::Focused(false)` 记录失焦时刻；判定阈值与边界由 Rust 单测覆盖，真点托盘由手工验收。
+
 ### 输入场景的特殊处理
 
 - **详情导航键盘判断**：`NavAndIndex` 的方向键只在文本编辑态停用（`utils/focus.ts` 的 `isTextEditingTarget`：textarea / select / 文本型 input / `contenteditable` / textbox 类 role）；按钮、收藏按钮、安全评级 checkbox 保持原生焦点，但 `← / → / Home / End` 仍能切上一条 / 下一条。隐藏 checkbox 用 `label:has(input:focus-visible)` 把 focus ring 画到可见轨道上。

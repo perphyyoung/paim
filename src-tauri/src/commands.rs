@@ -10,6 +10,7 @@ pub mod backup;
 pub mod e2e;
 pub mod image;
 pub mod image_fullscreen;
+pub mod main_window;
 pub mod note;
 pub mod orphan;
 pub mod prompt;
