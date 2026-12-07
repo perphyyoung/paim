@@ -23,6 +23,8 @@ const PREF_EXACT_KEYS = [
   "homeCardHoverPreviewDelay",
   "homeCardHoverPreviewEnabled",
   "paim.blockSize",
+  "paim.quickTags.image",
+  "paim.quickTags.prompt",
   "paim.search.regex.note",
 ];
 /** 按域前缀批量纳入的偏好键（三个主页与标签筛选的视图状态） */

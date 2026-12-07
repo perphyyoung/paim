@@ -8,6 +8,7 @@ import { useItemToggle } from "@/composables/useItemToggle";
 import InlineDialog from "@/components/InlineDialog.vue";
 import { useTagAdd } from "@/features/tag/useTagAdd";
 import TagAutocompleteInput from "@/features/tag/components/TagAutocompleteInput.vue";
+import QuickTagChips from "@/features/tag/components/QuickTagChips.vue";
 import { ensureTagCandidates, tagCandidates } from "@/features/tag/useTagCandidates";
 import { useConfirm } from "@/components/useConfirm";
 import { useDetailSnapshot } from "@/components/useDetailSnapshot";
@@ -336,7 +337,7 @@ async function loadTags() {
   }
 }
 // 添加标签：一次只添加一个标签
-const { tagInput, addTag } = useTagAdd({
+const { tagInput, addTag, addTagByName, ownedNames } = useTagAdd({
   addTagCommand: (id, name) => commands.addTag("image", id, name),
   getItemId: () => current.value?.id,
   tags,
@@ -993,6 +994,7 @@ const fmtLocal = formatLocalTime;
                 添加
               </button>
             </div>
+            <QuickTagChips domain="image" :owned-names="ownedNames" @add="addTagByName" />
           </div>
 
           <div>

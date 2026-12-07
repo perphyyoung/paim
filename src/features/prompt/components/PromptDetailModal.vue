@@ -9,6 +9,7 @@ import { useItemToggle } from "@/composables/useItemToggle";
 import { usePromptNormalize } from "@/composables/usePromptNormalize";
 import { useTagAdd } from "@/features/tag/useTagAdd";
 import TagAutocompleteInput from "@/features/tag/components/TagAutocompleteInput.vue";
+import QuickTagChips from "@/features/tag/components/QuickTagChips.vue";
 import { ensureTagCandidates, tagCandidates } from "@/features/tag/useTagCandidates";
 import { useConfirm } from "@/components/useConfirm";
 import { useDetailSnapshot } from "@/components/useDetailSnapshot";
@@ -426,7 +427,7 @@ async function persistFields(
 }
 
 // 添加标签：一次只添加一个标签
-const { tagInput, addTag } = useTagAdd({
+const { tagInput, addTag, addTagByName, ownedNames } = useTagAdd({
   addTagCommand: (id, name) => commands.addTag("prompt", id, name),
   getItemId: () => current.value?.id,
   tags,
@@ -1202,6 +1203,7 @@ async function onPickerImported() {
                   添加
                 </button>
               </div>
+              <QuickTagChips domain="prompt" :owned-names="ownedNames" @add="addTagByName" />
             </div>
           </div>
 

@@ -11,6 +11,13 @@ import TrashOverlay from "@/components/TrashOverlay.vue";
 import ConfirmDialog from "@/components/ConfirmDialog.vue";
 import { formatLocalTime } from "@/utils/date";
 import { isSpecialTag } from "../specialTags";
+import {
+  addQuickTag,
+  mergeQuickTag,
+  quickTags,
+  removeQuickTag,
+  renameQuickTag,
+} from "../quickTags";
 import { ModalZ } from "@/utils/modalZ";
 
 const props = defineProps<{ open: boolean; domain: "image" | "prompt" }>();
@@ -186,6 +193,18 @@ function onDragPointerUp(ev: PointerEvent) {
   const key = dragOverKey.value;
   cleanupDrag();
   if (!cur || !key) return;
+  if (key === "quick") {
+    if (quickTags[props.domain].value.includes(cur.name)) {
+      showToast(`快捷标签「${cur.name}」已存在`, "warning");
+      return;
+    }
+    if (!addQuickTag(props.domain, cur.name)) {
+      showToast("快捷标签已达上限", "warning");
+      return;
+    }
+    showToast(`已添加快捷标签「${cur.name}」`, "success");
+    return;
+  }
   const dropEl = document.querySelector<HTMLElement>(`[data-drop-key="${key}"]`);
   const raw = dropEl?.getAttribute("data-drop-group-id") ?? "";
   const groupId = raw === "" ? null : Number(raw);
@@ -235,6 +254,7 @@ const dlg = ref<{
   showSort: boolean;
   sortOrder: string | number;
   message: string;
+  confirmText?: string;
   danger: boolean;
   onOk: (() => void) | null;
   /// 合并模式：待合并的两个标签与用户在弹窗里选中的目标 id
@@ -252,6 +272,7 @@ const dlg = ref<{
   showSort: false,
   sortOrder: "",
   message: "",
+  confirmText: undefined,
   danger: false,
   onOk: null,
 });
@@ -338,6 +359,7 @@ async function submitMerge() {
   const source = target.id === a.id ? b : a;
   try {
     await cmds.value.mergeTags(source.id, target.id);
+    mergeQuickTag(props.domain, source.name, target.name);
     showToast(`已合并到「${target.name}」`, "success");
     closeDlg();
     exitMergeMode();
@@ -374,7 +396,7 @@ function openInput(
   // 聚焦名称输入框（新建/编辑均走此入口）
   nextTick(() => nameInput.value?.focus());
 }
-function openConfirm(title: string, message: string, onOk: () => void) {
+function openConfirm(title: string, message: string, onOk: () => void, confirmText?: string) {
   dlg.value = {
     visible: true,
     mode: "confirm",
@@ -386,6 +408,7 @@ function openConfirm(title: string, message: string, onOk: () => void) {
     showSort: false,
     sortOrder: "",
     message,
+    confirmText,
     // 确认类是删除/清空等破坏性操作，确认键用红
     danger: true,
     onOk,
@@ -394,6 +417,19 @@ function openConfirm(title: string, message: string, onOk: () => void) {
 function closeDlg() {
   dlg.value.visible = false;
   dlg.value.onOk = null;
+}
+
+function requestRemoveQuickTag(name: string): void {
+  openConfirm(
+    "移除快捷标签",
+    `确定移除快捷标签「${name}」？普通标签与已添加的标签不受影响。`,
+    () => {
+      removeQuickTag(props.domain, name);
+      showToast(`已移除快捷标签「${name}」`, "success");
+      closeDlg();
+    },
+    "移除",
+  );
 }
 
 async function load() {
@@ -479,6 +515,7 @@ function openRenameTag(item: TagItem, onRenamed?: () => void) {
       successMsg: "标签已更新",
     });
     if (ok) {
+      renameQuickTag(props.domain, item.name, name.trim());
       closeDlg();
       onRenamed?.();
     }
@@ -490,6 +527,7 @@ function openDeleteTag(item: TagItem) {
     `确定将标签「${item.name}」移入回收站？恢复时会一并还原它与${domainLabel.value}的关联。`,
     async () => {
       await cmds.value.deleteTag(item.id);
+      removeQuickTag(props.domain, item.name);
       showToast("标签已移入回收站", "success");
       refresh();
       closeDlg();
@@ -803,15 +841,51 @@ function refresh() {
           </p>
           <div v-if="loading" class="py-10 text-center text-xs text-gray-500">加载中…</div>
 
+          <section
+            v-if="!loading"
+            role="group"
+            aria-label="快捷标签"
+            data-drop-key="quick"
+            class="mb-3 rounded-lg border px-3 py-2 transition-colors border-gray-700 bg-gray-800/40"
+            :class="{ 'ring-2 border-blue-500 ring-blue-500/40': dragOverKey === 'quick' }"
+          >
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-medium text-gray-200">
+                快捷标签 {{ quickTags[domain].value.length }}/10
+              </span>
+            </div>
+            <div class="mt-2 flex flex-wrap gap-2">
+              <span
+                v-for="name in quickTags[domain].value"
+                :key="name"
+                class="group relative flex min-h-7 select-none items-center"
+              >
+                <TagChip>{{ name }}</TagChip>
+                <button
+                  type="button"
+                  :aria-label="`移除快捷标签：${name}`"
+                  :title="`移除快捷标签：${name}`"
+                  class="absolute -right-2 -top-2 z-[2] flex h-5 w-5 items-center justify-center rounded-full border text-gray-400 opacity-0 shadow transition hover:scale-110 hover:text-red-500 hover:bg-red-500/15 group-hover:opacity-90 border-gray-600 bg-gray-800"
+                  @click="requestRemoveQuickTag(name)"
+                >
+                  ✕
+                </button>
+              </span>
+              <span v-if="!quickTags[domain].value.length" class="text-xs text-gray-500">
+                从其他组拖拽普通标签到此处添加；最多 10 个
+              </span>
+            </div>
+          </section>
+
           <div
-            v-else-if="sections.length === 0 || data.tags.length === 0"
+            v-if="!loading && (sections.length === 0 || data.tags.length === 0)"
             class="py-10 text-center text-xs text-gray-500"
           >
             暂无{{ domainLabel }}标签
           </div>
 
           <div
-            v-else
+            v-if="!loading && sections.length > 0 && data.tags.length > 0"
             class="grid items-start gap-3 [grid-template-columns:repeat(auto-fill,minmax(280px,1fr))]"
           >
             <template v-for="sec in sections" :key="sec.key">
@@ -960,6 +1034,7 @@ function refresh() {
       <InlineDialog
         :open="dlg.visible"
         :title="dlg.title"
+        :confirm-text="dlg.confirmText"
         :danger="dlg.danger"
         :close-on-overlay="dlg.mode === 'confirm'"
         @close="closeDlg"

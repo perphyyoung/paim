@@ -30,10 +30,10 @@ export function useTagAdd(options: UseTagAddOptions) {
   /** 当前条目已有标签名集合：随 tags 变化重建一次，之后判定为成员判断（不再逐个比对） */
   const ownedNames = computed(() => new Set(tags.value.map((t) => t.name)));
 
-  /** 一次只添加一个标签；返回本次新增数量（0 表示未添加） */
-  async function addTag(): Promise<number> {
+  /** 添加单个标签名；快捷标签入口与手动输入共用此路径 */
+  async function addTagByName(rawName: string): Promise<number> {
     const id = getItemId();
-    const name = tagInput.value.trim();
+    const name = rawName.trim();
     if (!id) return 0;
     if (!name) return 0;
     if (isSpecialTag(name)) {
@@ -47,7 +47,6 @@ export function useTagAdd(options: UseTagAddOptions) {
     }
     try {
       const added = await addTagCommand(String(id), name);
-      tagInput.value = "";
       // 单次只添加一个标签，且提交前已确认不在 tags 中，直接合并无需回查
       const addedTag = added[0];
       if (addedTag) tags.value.push(addedTag);
@@ -62,5 +61,11 @@ export function useTagAdd(options: UseTagAddOptions) {
     }
   }
 
-  return { tagInput, addTag };
+  async function addTag(): Promise<number> {
+    const count = await addTagByName(tagInput.value);
+    if (count) tagInput.value = "";
+    return count;
+  }
+
+  return { tagInput, addTag, addTagByName, ownedNames };
 }
