@@ -5,7 +5,9 @@
  * 仅负责 UI 展示与事件派发，业务逻辑由父组件处理；添加标签弹窗内置于此。
  */
 import { computed, nextTick, onBeforeUnmount, ref, watch } from "vue";
+import type { TagDomain } from "@/bindings";
 import TagAutocompleteInput from "@/features/tag/components/TagAutocompleteInput.vue";
+import QuickTagChips from "@/features/tag/components/QuickTagChips.vue";
 import { ModalZ } from "@/utils/modalZ";
 
 export type BatchAction = "selectAll" | "invert" | "addTag" | "favorite" | "delete" | "cancel";
@@ -14,6 +16,8 @@ const props = withDefaults(
   defineProps<{
     open: boolean;
     count: number;
+    /** 快捷标签所属域；无添加标签按钮的页面可不传 */
+    domain?: TagDomain;
     /** 需要显示的按钮，按此处顺序排列 */
     buttons?: BatchAction[];
     /** 标签自动完成候选（两域合并去重，由父页注入；不传则退化为普通输入框） */
@@ -312,6 +316,7 @@ defineExpose({ closeTagDialog });
           @select="pickTag"
           @submit="submitAddTag"
         />
+        <QuickTagChips v-if="domain" :domain="domain" @add="pickTag" />
         <div class="mt-3 grid grid-cols-2 gap-2">
           <button
             type="button"

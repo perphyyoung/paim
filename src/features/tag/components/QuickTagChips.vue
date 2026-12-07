@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * 详情标签输入框下方的快捷标签按钮。
+ * 快捷标签按钮：详情标签输入框下方、批量添加标签弹窗内共用。
  * 只提供点击添加；无删除 / 改名入口。
  */
 import type { TagDomain } from "@/bindings";
@@ -8,13 +8,17 @@ import { quickTags } from "../quickTags";
 
 const props = defineProps<{
   domain: TagDomain;
-  ownedNames: Set<string>;
+  ownedNames?: Set<string>;
 }>();
 
 const emit = defineEmits<{ (e: "add", name: string): void }>();
 
+function isOwned(name: string): boolean {
+  return props.ownedNames?.has(name) ?? false;
+}
+
 function onClick(name: string): void {
-  if (props.ownedNames.has(name)) return;
+  if (isOwned(name)) return;
   emit("add", name);
 }
 </script>
@@ -31,9 +35,9 @@ function onClick(name: string): void {
       :key="name"
       type="button"
       class="max-w-40 truncate rounded border px-2 py-1 text-xs transition-colors border-gray-600 text-gray-300 hover:bg-gray-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-400"
-      :class="ownedNames.has(name) ? 'opacity-50' : ''"
+      :class="isOwned(name) ? 'opacity-50' : ''"
       :aria-label="`添加快捷标签：${name}`"
-      :aria-disabled="ownedNames.has(name)"
+      :aria-disabled="isOwned(name)"
       :title="name"
       @click="onClick(name)"
     >

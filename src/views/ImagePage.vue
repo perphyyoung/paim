@@ -1007,6 +1007,7 @@ function onUploadDone() {
       ref="batchBarRef"
       :open="batchOpen"
       :count="selectedIds.size"
+      domain="image"
       :suggestions="tagCandidates"
       @select-all="batchSelectAll"
       @invert="batchInvert"

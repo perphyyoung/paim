@@ -996,6 +996,7 @@ useHomeShortcuts({ searchInput, tagFilter: tagFilterRef, onSelectAll: batchSelec
       ref="batchBarRef"
       :open="batchOpen"
       :count="selectedIds.size"
+      domain="prompt"
       :suggestions="tagCandidates"
       @select-all="batchSelectAll"
       @invert="batchInvert"

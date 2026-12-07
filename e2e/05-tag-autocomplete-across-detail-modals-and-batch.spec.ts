@@ -26,6 +26,7 @@ import {
   expectToastAndDismiss,
   findPromptIdByContent,
   getItemTagNames,
+  gotoPromptsPage,
   openBatchAddTagDialog,
   openImageDetail,
   openPromptDetail,
@@ -134,8 +135,46 @@ test("批量点击候选项：命中即提交，成功后关闭弹窗并落库",
   e2eLog.info("[step] 批量点击候选已提交并落库");
 });
 
+test("提示词批量弹窗：快捷标签点击后批量添加", async ({ page }) => {
+  const tag = `e2e-batch-quick-prompt-${Date.now()}`;
+  await page.addInitScript((name) => {
+    localStorage.setItem("paim.quickTags.prompt", JSON.stringify([name]));
+  }, tag);
+  await page.reload();
+  const content = `e2e 批量快捷提示词 ${Date.now()}`;
+  await createPromptViaDialog(page, content);
+  await expectToastAndDismiss(page, "提示词已创建");
+  await openBatchAddTagDialog(page, content);
+
+  await page.getByRole("button", { name: `添加快捷标签：${tag}`, exact: true }).click();
+  await expectToast(page, "已为 1 个提示词添加标签");
+  const id = await findPromptIdByContent(page, content);
+  expect(await getItemTagNames(page, "prompt", id)).toContain(tag);
+  e2eLog.info("[step] 提示词批量弹窗快捷标签已添加");
+});
+
+test("图像批量弹窗：快捷标签点击后批量添加", async ({ page, app }) => {
+  const tag = `e2e-batch-quick-image-${Date.now()}`;
+  await page.addInitScript((name) => {
+    localStorage.setItem("paim.quickTags.image", JSON.stringify([name]));
+  }, tag);
+  await page.reload();
+  const { promptContent, imageId } = await uploadImageWithPrompt(
+    page,
+    `e2e 批量快捷图像 ${Date.now()}`,
+    app.mockImagePath,
+  );
+  await openBatchAddTagDialog(page, promptContent);
+
+  await page.getByRole("button", { name: `添加快捷标签：${tag}`, exact: true }).click();
+  await expectToast(page, "已为 1 张图像添加标签");
+  expect(await getItemTagNames(page, "image", imageId)).toContain(tag);
+  e2eLog.info("[step] 图像批量弹窗快捷标签已添加");
+});
+
 test("候选跨域合并：图像详情可提示提示词域标签并点击添加", async ({ page, app }) => {
   // 先在提示词域创建 TAG：保证跨域候选里有它，本用例可单独跑
+  await gotoPromptsPage(page);
   const seed = await newPromptDetail(page, "跨域种子");
   await seed.tagInput.fill(TAG);
   await seed.tagInput.press("Enter");
