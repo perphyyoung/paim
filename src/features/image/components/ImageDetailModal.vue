@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, toRef, watch } from "vue";
-import { commands, type Image, type ImageCard } from "@/bindings";
+import { commands, type Image, type ImageCard, type LinkedPrompt } from "@/bindings";
 // 别名导入：组件模板用裸 v-if="open"（prop），直接导入 open 会遮蔽 prop 导致弹窗恒渲染
 import { useToast } from "@/components/useToast";
 import { useOpenImageLocation } from "@/components/useOpenImageLocation";
@@ -18,7 +18,6 @@ import { usePromptNormalize } from "@/composables/usePromptNormalize";
 import HighlightText from "@/components/HighlightText.vue";
 import NavAndIndex from "@/components/NavAndIndex.vue";
 import TagChip from "@/components/TagChip.vue";
-import VecStatusIcon from "@/components/VecStatusIcon.vue";
 import SimilarityIcon from "@/components/SimilarityIcon.vue";
 import ContextMenu from "@/components/ContextMenu.vue";
 import ConfirmDialog from "@/components/ConfirmDialog.vue";
@@ -98,6 +97,7 @@ function openSimilar() {
   nested.openSimilar({
     sourceKind: "Image",
     sourceId: currentId.value,
+    hasVec: !!current.value?.has_vec,
     sourceName: currentPrompt.value?.content ?? current.value?.file_name,
     sourceTextKind: currentPrompt.value ? "content" : "name",
   });
@@ -110,6 +110,7 @@ function openSimilarFromPrompt() {
   nested.openSimilar({
     sourceKind: "Prompt",
     sourceId: p.id,
+    hasVec: p.has_vec,
     sourceName: p.content,
     sourceTextKind: "content",
   });
@@ -192,16 +193,6 @@ const fileName = ref("");
 const remark = ref("");
 const origSrc = ref("");
 const tags = ref<{ id: number; name: string }[]>([]);
-interface LinkedPrompt {
-  id: string;
-  title: string;
-  content: string;
-  content_translate: string;
-  remark: string;
-  is_favorite: boolean;
-  is_safe: boolean;
-  tags: string[];
-}
 
 const relatedPrompts = ref<LinkedPrompt[]>([]);
 // 当前选中的关联提示词下标（多引时可切换）
@@ -752,9 +743,19 @@ const fmtLocal = formatLocalTime;
                 <button
                   v-if="currentPrompt"
                   type="button"
-                  class="flex h-6 w-6 items-center justify-center rounded text-gray-400 transition-colors hover:bg-gray-700 hover:text-gray-200"
-                  title="以提示词内容搜索相似项"
+                  class="flex h-6 w-6 items-center justify-center rounded transition-colors"
+                  :class="
+                    currentPrompt.has_vec
+                      ? 'text-gray-400 hover:bg-gray-700 hover:text-gray-200'
+                      : 'cursor-not-allowed text-gray-600'
+                  "
+                  :title="
+                    currentPrompt.has_vec
+                      ? '以提示词内容搜索相似项'
+                      : '未建立向量，请在设置页增量索引后检索'
+                  "
                   aria-label="以提示词内容搜索相似项"
+                  :aria-disabled="currentPrompt.has_vec ? 'false' : 'true'"
                   @click="openSimilarFromPrompt"
                 >
                   <SimilarityIcon class="h-4 w-4" />
@@ -829,13 +830,23 @@ const fmtLocal = formatLocalTime;
             @dblclick.stop="openFullscreen"
           />
           <p v-else class="text-sm text-gray-500">无图像</p>
-          <!-- 相似检索：大图右下角，hover 才显示（无图时没有可检索的源） -->
+          <!-- 相似检索：大图右下角，hover / 键盘聚焦才显示（无图时没有可检索的源） -->
           <button
             v-if="current"
             type="button"
-            class="absolute bottom-3 right-3 z-10 flex h-7 w-7 items-center justify-center rounded bg-black/60 text-gray-200 opacity-0 transition-opacity hover:bg-black/80 group-hover:opacity-100"
-            :title="`以图像 ${current?.file_name ?? ''} 搜索相似项`"
-            :aria-label="`以图像 ${current?.file_name ?? ''} 搜索相似项`"
+            class="absolute bottom-3 right-3 z-10 flex h-7 w-7 items-center justify-center rounded bg-black/60 opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100"
+            :class="
+              current.has_vec
+                ? 'text-gray-200 hover:bg-black/80'
+                : 'cursor-not-allowed text-gray-500'
+            "
+            :title="
+              current.has_vec
+                ? `以图像 ${current.file_name} 搜索相似项`
+                : '未建立向量，请在设置页增量索引后检索'
+            "
+            :aria-label="`以图像 ${current.file_name} 搜索相似项`"
+            :aria-disabled="current.has_vec ? 'false' : 'true'"
             @click.stop="openSimilar"
           >
             <SimilarityIcon class="h-4 w-4" />
@@ -860,7 +871,7 @@ const fmtLocal = formatLocalTime;
           class="relative flex min-w-0 flex-1 flex-col gap-4 overflow-auto border-l p-4 border-gray-700"
         >
           <div class="flex items-center justify-between">
-            <!-- 顶部操作栏：查找 / 收藏 / 安全 / 索引状态 / 编辑 / 关闭，六组两端对齐、间隔均分 -->
+            <!-- 顶部操作栏：查找 / 收藏 / 安全 / 编辑 / 关闭，五组两端对齐、间隔均分 -->
             <div class="flex items-center">
               <button
                 type="button"
@@ -924,10 +935,6 @@ const fmtLocal = formatLocalTime;
                   :class="current?.is_safe ? 'translate-x-5' : ''"
                 ></span>
               </label>
-            </div>
-            <div class="flex items-center">
-              <!-- 相似度向量索引状态（纯展示，不可点） -->
-              <VecStatusIcon :indexed="!!current?.has_vec" />
             </div>
             <div class="flex items-center">
               <button

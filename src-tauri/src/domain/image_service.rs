@@ -96,6 +96,8 @@ pub struct LinkedPrompt {
     pub remark: String,
     pub is_favorite: bool,
     pub is_safe: bool,
+    /// 相似度向量是否已建立（`vec IS NOT NULL`）：详情关联提示词的检索入口据此决定是否可点
+    pub has_vec: bool,
     pub tags: Vec<String>,
 }
 
@@ -1479,7 +1481,7 @@ pub fn relate_image_to_prompt(
 /// 标签走一次批量查询后按 prompt_id 分组回填，避免每条提示词各查一次的 N+1。
 pub fn list_related_prompts(conn: &Connection, image_id: &str) -> Result<Vec<LinkedPrompt>> {
     let mut stmt = conn.prepare(
-        "SELECT pr.id, pr.title, pr.content, pr.content_translate, pr.remark, pr.is_favorite, pr.is_safe
+        "SELECT pr.id, pr.title, pr.content, pr.content_translate, pr.remark, pr.is_favorite, pr.is_safe, pr.vec IS NOT NULL
          FROM prompt_image_relations pir
          JOIN prompts pr ON pr.id = pir.prompt_id
          WHERE pir.image_id = ?1 AND pr.is_deleted = 0
@@ -1494,6 +1496,7 @@ pub fn list_related_prompts(conn: &Connection, image_id: &str) -> Result<Vec<Lin
             remark: r.get(4)?,
             is_favorite: r.get(5)?,
             is_safe: r.get(6)?,
+            has_vec: r.get(7)?,
             tags: Vec::new(),
         })
     })?;

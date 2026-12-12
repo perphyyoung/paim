@@ -567,6 +567,8 @@ pub struct RelatedImage {
     pub file_name: String,
     /// 原图像绝对路径（前端配合 convertFileSrc 加载）。
     pub src: String,
+    /// 相似度向量是否已建立（`vec IS NOT NULL`）：详情关联图的检索入口据此决定是否可点
+    pub has_vec: bool,
     pub tags: Vec<String>,
 }
 
@@ -586,7 +588,7 @@ pub fn list_related_images_with(
     prompt_id: &str,
 ) -> Result<Vec<RelatedImage>> {
     let mut stmt = conn.prepare(
-        "SELECT img.id, img.file_name, img.relative_path
+        "SELECT img.id, img.file_name, img.relative_path, img.vec IS NOT NULL
          FROM prompt_image_relations pir
          JOIN images img ON img.id = pir.image_id
          WHERE pir.prompt_id = ?1 AND img.is_deleted = 0
@@ -597,11 +599,12 @@ pub fn list_related_images_with(
             r.get::<_, String>(0)?,
             r.get::<_, String>(1)?,
             r.get::<_, Option<String>>(2)?,
+            r.get::<_, bool>(3)?,
         ))
     })?;
     let mut out = Vec::new();
     for row in rows {
-        let (id, file_name, src_rel) = row?;
+        let (id, file_name, src_rel, has_vec) = row?;
         if let Some(rel) = &src_rel {
             let full = crate::infra::db::data_path(data_dir, rel);
             if !full.exists() {
@@ -620,6 +623,7 @@ pub fn list_related_images_with(
                         .into_owned()
                 })
                 .unwrap_or_default(),
+            has_vec,
             tags: Vec::new(),
         });
     }

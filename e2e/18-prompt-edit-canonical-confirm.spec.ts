@@ -1,14 +1,14 @@
 /**
- * 提示词编辑保存的「向量规范化」闸门 + 两个详情的索引状态标志（CDP 连真实应用 + 假 embedding）。
+ * 提示词编辑保存的「向量规范化」闸门 + 两个详情的相似度检索入口状态（CDP 连真实应用 + 假 embedding）。
  *
  * 后端 canonical_text 规则：去首尾空白、删标点旁空白、其余连续空白折叠为一个空格。
  * - 规范化后与旧内容相同（仅排版调整）：静默保存，向量保留（索引计数不变）；
  * - 规范化后不同（非空白字符变化）：仅当已索引时弹确认框；取消留在编辑态且不写库，
  *   确认后保存、向量失效；未索引时无确认框直接保存（本就无向量可失效）。
  *
- * 索引状态标志（VecStatusIcon，纯展示不可点）：已索引＝蓝色「已建立相似度向量」，
- * 未索引＝灰色「未建立相似度向量」。
- * 向量计数直接查 `prompt_embedding_status`（indexed 字段），不依赖设置页 DOM。
+ * 相似度入口按源的 `has_vec`（vec IS NOT NULL）门控：可点＝`aria-disabled="false"`，
+ * 不可点＝`aria-disabled="true"`（仍可聚焦，title 说明原因）。向量计数直查
+ * `prompt_embedding_status`（indexed 字段），不依赖设置页 DOM。
  *
  * 另覆盖编辑态的「规范化」按钮（内容字段右上、复制左侧，**仅编辑态**）：它只把 canonical
  * 形态填回输入框、不落库 →「取消」可弃（取消同时把草稿重置回库内值，重进编辑态看到的是原文）；
@@ -53,32 +53,55 @@ async function editContentAndSave(detail: Locator, next: string): Promise<void> 
   await detail.getByRole("button", { name: "保存", exact: true }).click();
 }
 
+type SimilarEntrySource = "image" | "prompt";
+
+/// 两个详情各自的相似度入口：名称互不重叠，按源类型取即可（不碰内容图角色）。
+function similarEntry(detail: Locator, source: SimilarEntrySource): Locator {
+  return source === "prompt"
+    ? detail.getByRole("button", { name: "以提示词内容搜索相似项", exact: true })
+    : detail.getByRole("button", { name: /^以图像 .* 搜索相似项$/, exact: true });
+}
+
+/// 入口禁用态即向量状态：enabled=true 表示已索引（可点）。
+async function expectSimilarEntry(
+  detail: Locator,
+  source: SimilarEntrySource,
+  enabled: boolean,
+): Promise<void> {
+  await expect(similarEntry(detail, source)).toHaveAttribute(
+    "aria-disabled",
+    enabled ? "false" : "true",
+  );
+}
+
 /**
  * 索引在设置页完成后，主页卡片投影要经「设置关闭广播 → 活动页重载」才带上新 has_vec。
- * 卡片文字不变、无法用出现等待 gate 数据新鲜度，故轮询重开详情直到目标状态图标出现
- * （本地 mock，通常首轮即中；最多等 ~8s）。
+ * 卡片文字不变、无法用出现等待 gate 数据新鲜度，故轮询重开详情直到目标入口禁用态匹配
+ * （本地 mock，通常首轮即中；10×(800ms+150ms) 约 9.5s，故单步用 800ms 而非默认 5s）。
  */
-async function openDetailExpectIcon(
+async function openDetailExpectEntry(
   page: Page,
   open: (p: Page, text: string) => Promise<Locator>,
   text: string,
-  iconName: string,
+  source: SimilarEntrySource,
+  enabled: boolean,
 ): Promise<Locator> {
   for (let attempt = 0; attempt < 10; attempt++) {
     const detail = await open(page, text);
-    const hit = await detail
-      .getByRole("status", { name: iconName, exact: true })
-      .waitFor({ timeout: 800 })
-      .then(() => true)
-      .catch(() => false);
+    const hit = await expect(similarEntry(detail, source))
+      .toHaveAttribute("aria-disabled", enabled ? "false" : "true", { timeout: 800 })
+      .then(
+        () => true,
+        () => false,
+      );
     if (hit) return detail;
     await closeDetail(detail);
     await page.waitForTimeout(150);
   }
-  throw new Error(`重开 10 次后详情图标仍不是「${iconName}」：${text}`);
+  throw new Error(`重开 10 次后详情相似入口仍不是「${enabled ? "可点" : "不可点"}」：${text}`);
 }
 
-test("已索引提示词实质修改：弹确认框，取消留编辑态不写库，确认后保存且标志转灰", async ({
+test("已索引提示词实质修改：弹确认框，取消留编辑态不写库，确认后保存且入口转不可点", async ({
   page,
 }) => {
   const stamp = Date.now();
@@ -93,8 +116,8 @@ test("已索引提示词实质修改：弹确认框，取消留编辑态不写�
   // 同文件共用数据目录：用相对计数（before → after -1），不写死绝对值
   const before = (await promptStatus(page)).indexed;
   e2eLog.info(`[step] 向量已建立（indexed=${before}）`);
-  // 关闭设置广播活动页重载卡片投影：轮询重开直到蓝色标志出现
-  const detail = await openDetailExpectIcon(page, openPromptDetail, original, "已建立相似度向量");
+  // 关闭设置广播活动页重载卡片投影：轮询重开直到相似入口变为可点
+  const detail = await openDetailExpectEntry(page, openPromptDetail, original, "prompt", true);
 
   await editContentAndSave(detail, modified);
 
@@ -108,28 +131,29 @@ test("已索引提示词实质修改：弹确认框，取消留编辑态不写�
   );
   e2eLog.info("[step] 实质修改弹出确认框，确认按钮为警告色");
 
-  // 取消：确认框关闭、留在编辑态、输入保留、未写库（向量计数不变、标志仍蓝）
+  // 取消：确认框关闭、留在编辑态、输入保留、未写库（向量计数不变）
   await confirm.getByRole("button", { name: "取消" }).click();
   await expect(confirm).toBeHidden();
   const textarea = detail.getByLabel("提示词内容", { exact: true });
   await expect(textarea).toBeVisible();
   await expect(textarea).toHaveValue(modified);
   expect((await promptStatus(page)).indexed).toBe(before);
-  await expect(detail.getByRole("status", { name: "已建立相似度向量", exact: true })).toBeVisible();
-  e2eLog.info("[step] 取消后仍在编辑态、内容保留、向量未失效、标志仍蓝");
+  // 编辑态不渲染内容字段的相似入口；向量保留由上面的计数断言钉死
+  await expect(similarEntry(detail, "prompt")).toHaveCount(0);
+  e2eLog.info("[step] 取消后仍在编辑态、内容保留、向量未失效");
 
-  // 再保存 → 确认 → 保存成功、向量失效、标志转灰
+  // 再保存 → 确认 → 保存成功、向量失效、入口转不可点
   await detail.getByRole("button", { name: "保存", exact: true }).click();
   await expect(confirm).toBeVisible({ timeout: 5_000 });
   await confirm.getByRole("button", { name: "保存" }).click();
   await expectToastAndDismiss(page, "已保存");
   expect((await promptStatus(page)).indexed).toBe(before - 1);
   await expect(detail.getByText(modified, { exact: true }).first()).toBeVisible();
-  await expect(detail.getByRole("status", { name: "未建立相似度向量", exact: true })).toBeVisible();
-  e2eLog.info("[step] 确认保存后向量失效、标志转灰、详情展示新内容");
+  await expectSimilarEntry(detail, "prompt", false);
+  e2eLog.info("[step] 确认保存后向量失效、入口转不可点、详情展示新内容");
 });
 
-test("仅排版调整（首尾空白/标点旁空白/连续空白）：无确认框静默保存，向量保留、标志仍蓝", async ({
+test("仅排版调整（首尾空白/标点旁空白/连续空白）：无确认框静默保存，向量保留、入口仍可点", async ({
   page,
 }) => {
   const stamp = Date.now();
@@ -144,7 +168,7 @@ test("仅排版调整（首尾空白/标点旁空白/连续空白）：无确认
   // 上一用例的数据仍在同目录：只断言本次保存前后计数不变
   const before = (await promptStatus(page)).indexed;
 
-  const detail = await openDetailExpectIcon(page, openPromptDetail, original, "已建立相似度向量");
+  const detail = await openDetailExpectEntry(page, openPromptDetail, original, "prompt", true);
   await editContentAndSave(detail, respaced);
 
   // 无确认框，直接保存成功
@@ -155,11 +179,11 @@ test("仅排版调整（首尾空白/标点旁空白/连续空白）：无确认
     detail.getByText(`e2e 排版测试 ${stamp}  ,   第二组词`, { exact: true }).first(),
   ).toBeVisible();
   expect((await promptStatus(page)).indexed).toBe(before);
-  await expect(detail.getByRole("status", { name: "已建立相似度向量", exact: true })).toBeVisible();
-  e2eLog.info(`[step] 仅排版调整静默保存、向量保留、标志仍蓝（indexed=${before}）`);
+  await expectSimilarEntry(detail, "prompt", true);
+  e2eLog.info(`[step] 仅排版调整静默保存、向量保留、入口仍可点（indexed=${before}）`);
 });
 
-test("未索引提示词实质修改：无确认框直接保存，标志始终为灰", async ({ page }) => {
+test("未索引提示词实质修改：无确认框直接保存，入口始终不可点", async ({ page }) => {
   const stamp = Date.now();
   const original = `e2e 未索引直存 ${stamp}`;
   const modified = `${original} 另一个词`;
@@ -170,7 +194,7 @@ test("未索引提示词实质修改：无确认框直接保存，标志始终�
   const before = (await promptStatus(page)).indexed;
 
   const detail = await openPromptDetail(page, original);
-  await expect(detail.getByRole("status", { name: "未建立相似度向量", exact: true })).toBeVisible();
+  await expectSimilarEntry(detail, "prompt", false);
 
   await editContentAndSave(detail, modified);
 
@@ -178,31 +202,25 @@ test("未索引提示词实质修改：无确认框直接保存，标志始终�
   await expect(page.getByRole("dialog", { name: "确认保存" })).toHaveCount(0);
   await expectToastAndDismiss(page, "已保存");
   expect((await promptStatus(page)).indexed).toBe(before);
-  await expect(detail.getByRole("status", { name: "未建立相似度向量", exact: true })).toBeVisible();
+  await expectSimilarEntry(detail, "prompt", false);
   e2eLog.info("[step] 未索引提示词实质修改直接保存、无确认框");
 });
 
-test("图像详情索引标志：索引前灰色，图像增量索引后变蓝", async ({ page, app }) => {
+test("图像详情相似入口：索引前不可点，图像增量索引后可点", async ({ page, app }) => {
   const promptContent = `e2e 图像索引标志 ${Date.now()}`;
   await uploadImageWithPrompt(page, promptContent, app.mockImagePath);
 
   let detail = await openImageDetail(page, promptContent);
-  await expect(detail.getByRole("status", { name: "未建立相似度向量", exact: true })).toBeVisible();
-  await expect(detail.getByRole("status", { name: "已建立相似度向量", exact: true })).toHaveCount(
-    0,
-  );
-  e2eLog.info("[step] 新导入图像：标志为灰");
+  await expectSimilarEntry(detail, "image", false);
+  e2eLog.info("[step] 新导入图像：相似入口不可点");
 
   await closeDetail(detail);
   await runSimilarityIndex(page, "image");
   await closeSimilaritySettings(page);
 
-  // 重新打开详情拿最新卡片投影：标志变蓝（关闭设置广播活动页重载，轮询重开等待数据新鲜）
-  detail = await openDetailExpectIcon(page, openImageDetail, promptContent, "已建立相似度向量");
-  await expect(detail.getByRole("status", { name: "未建立相似度向量", exact: true })).toHaveCount(
-    0,
-  );
-  e2eLog.info("[step] 图像增量索引后：标志变蓝");
+  // 重新打开详情拿最新卡片投影：入口变可点（关闭设置广播活动页重载，轮询重开等待数据新鲜）
+  detail = await openDetailExpectEntry(page, openImageDetail, promptContent, "image", true);
+  e2eLog.info("[step] 图像增量索引后：相似入口可点");
 });
 
 test("编辑态「规范化」按钮：仅编辑态可见、只填回输入框不落盘（取消可弃）、保存后向量保留", async ({
@@ -219,7 +237,7 @@ test("编辑态「规范化」按钮：仅编辑态可见、只填回输入框�
   await closeSimilaritySettings(page);
   const before = (await promptStatus(page)).indexed;
 
-  const detail = await openDetailExpectIcon(page, openPromptDetail, original, "已建立相似度向量");
+  const detail = await openDetailExpectEntry(page, openPromptDetail, original, "prompt", true);
 
   // 非编辑态：没有这个入口（它改的是编辑缓冲，展示态没有草稿可改）
   await expect(detail.getByRole("button", { name: "规范化", exact: true })).toHaveCount(0);
@@ -263,7 +281,7 @@ test("编辑态「规范化」按钮：仅编辑态可见、只填回输入框�
   await expect(page.getByRole("dialog", { name: "确认保存" })).toHaveCount(0);
   await expectToastAndDismiss(page, "已保存");
   expect((await promptStatus(page)).indexed).toBe(before);
-  await expect(detail.getByRole("status", { name: "已建立相似度向量", exact: true })).toBeVisible();
+  await expectSimilarEntry(detail, "prompt", true);
   await expect(detail.getByText(canonical, { exact: true }).first()).toBeVisible();
   expect(
     (await listPrompts(page)).find((p) => p.content === canonical),

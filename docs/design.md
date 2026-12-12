@@ -315,6 +315,12 @@ showToast(message, type?, duration?); // type 默认 "info"；duration 缺省按
 - 托盘左键判定由 `toggle_from_tray()` 统一处理：只有「可见 + 未最小化 + 1 秒内失焦」才收回托盘；最小化、托盘中、被别的窗口压住都唤起并置前。点击托盘会先夺焦，不能用 `is_focused()` 判断。
 - 主窗口 `WindowEvent::Focused(false)` 记录失焦时刻；判定阈值与边界由 Rust 单测覆盖，真点托盘由手工验收。
 
+### 相似度检索入口
+
+- 详情页不再展示独立的向量状态徽标；同一状态由相似度检索入口表达：查询源 `vec IS NOT NULL` 时 `aria-disabled="false"`（可点），否则 `aria-disabled="true"`（灰显、title 提示增量索引，但仍可聚焦）。
+- 四处入口共用 `useNestedDetails.openSimilar` 的 `hasVec` 闸门：无向量不打开结果页，也不再现场算 embedding；`LinkedPrompt` / `RelatedImage` 与两张卡片投影一样带 `has_vec`。
+- 图像详情大图右下角、提示词详情关联图右下角仅 hover / 键盘聚焦才显示；两处内容字段右上角入口常显。
+
 ### 输入场景的特殊处理
 
 - **详情导航键盘判断**：`NavAndIndex` 的方向键只在文本编辑态停用（`utils/focus.ts` 的 `isTextEditingTarget`：textarea / select / 文本型 input / `contenteditable` / textbox 类 role）；按钮、收藏按钮、安全评级 checkbox 保持原生焦点，但 `← / → / Home / End` 仍能切上一条 / 下一条。隐藏 checkbox 用 `label:has(input:focus-visible)` 把 focus ring 画到可见轨道上。

@@ -2,7 +2,7 @@
 // 提示词详情弹窗：展示/编辑标题、内容、翻译、备注，标签增删，关联图像网格查看/移除。
 import { computed, nextTick, ref, toRef, watch } from "vue";
 import { absolutePathToAssetUrl } from "@/utils/assetUrl";
-import { commands, type PromptCard } from "@/bindings";
+import { commands, type PromptCard, type RelatedImage } from "@/bindings";
 import { useToast } from "@/components/useToast";
 import { useOpenImageLocation } from "@/components/useOpenImageLocation";
 import { useItemToggle } from "@/composables/useItemToggle";
@@ -18,7 +18,6 @@ import { useNestedDetails } from "@/composables/useNestedDetails";
 import HighlightText from "@/components/HighlightText.vue";
 import NavAndIndex from "@/components/NavAndIndex.vue";
 import TagChip from "@/components/TagChip.vue";
-import VecStatusIcon from "@/components/VecStatusIcon.vue";
 import SimilarityIcon from "@/components/SimilarityIcon.vue";
 import ContextMenu from "@/components/ContextMenu.vue";
 import ConfirmDialog from "@/components/ConfirmDialog.vue";
@@ -28,13 +27,6 @@ import { log } from "@/utils/logger";
 import { relatedImagesCache } from "@/features/prompt/api/relatedImagesCache";
 import { promptTagsCache } from "@/features/prompt/api/tagCache";
 import { ModalZ } from "@/utils/modalZ";
-
-interface RelatedImage {
-  id: string;
-  file_name: string;
-  src: string;
-  tags: string[];
-}
 
 const props = defineProps<{
   open: boolean;
@@ -660,6 +652,7 @@ function openSimilarSearch() {
   nested.openSimilar({
     sourceKind: "Prompt",
     sourceId: current.value?.id ?? "",
+    hasVec: !!current.value?.has_vec,
     sourceName: current.value?.content,
     sourceTextKind: "content",
   });
@@ -670,6 +663,7 @@ function openSimilarFromImage(img: RelatedImage) {
   nested.openSimilar({
     sourceKind: "Image",
     sourceId: img.id,
+    hasVec: img.has_vec,
     sourceName: img.file_name,
     sourceTextKind: "name",
   });
@@ -929,9 +923,19 @@ async function onPickerImported() {
                      pointer-events 门控让不可见时点不中，hover 卡片后才可点 -->
                 <button
                   type="button"
-                  class="pointer-events-none absolute bottom-1 right-1 z-[2] flex h-6 w-6 items-center justify-center rounded bg-black/60 text-gray-200 opacity-0 transition-opacity group-hover:pointer-events-auto group-hover:opacity-100 hover:bg-black/80 focus-visible:opacity-100"
-                  :title="`以图像 ${img.file_name} 搜索相似项`"
+                  class="pointer-events-none absolute bottom-1 right-1 z-[2] flex h-6 w-6 items-center justify-center rounded bg-black/60 opacity-0 transition-opacity group-hover:pointer-events-auto group-hover:opacity-100 focus-visible:opacity-100"
+                  :class="
+                    img.has_vec
+                      ? 'text-gray-200 hover:bg-black/80'
+                      : 'cursor-not-allowed text-gray-500'
+                  "
+                  :title="
+                    img.has_vec
+                      ? `以图像 ${img.file_name} 搜索相似项`
+                      : '未建立向量，请在设置页增量索引后检索'
+                  "
                   :aria-label="`以图像 ${img.file_name} 搜索相似项`"
+                  :aria-disabled="img.has_vec ? 'false' : 'true'"
                   @click.stop="openSimilarFromImage(img)"
                 >
                   <SimilarityIcon class="h-4 w-4" />
@@ -962,7 +966,7 @@ async function onPickerImported() {
 
         <!-- 右栏：提示词 -->
         <div class="relative flex min-w-0 flex-col overflow-hidden">
-          <!-- 顶部操作栏：查找 / 收藏 / 安全 / 索引状态 / 编辑 / 关闭，六组两端对齐、间隔均分 -->
+          <!-- 顶部操作栏：查找 / 收藏 / 安全 / 编辑 / 关闭，五组两端对齐、间隔均分 -->
           <div class="flex items-center justify-between border-b px-4 py-3 border-gray-700">
             <div class="flex items-center">
               <button
@@ -1029,10 +1033,6 @@ async function onPickerImported() {
               </label>
             </div>
             <div class="flex items-center">
-              <!-- 相似度向量索引状态（纯展示，不可点） -->
-              <VecStatusIcon :indexed="!!current?.has_vec" />
-            </div>
-            <div class="flex items-center">
               <button
                 type="button"
                 class="rounded border px-2 py-1 text-xs border-gray-600 text-gray-300 hover:bg-gray-700"
@@ -1095,9 +1095,19 @@ async function onPickerImported() {
                   <button
                     v-if="!edit"
                     type="button"
-                    class="flex h-6 w-6 items-center justify-center rounded text-gray-400 transition-colors hover:bg-gray-700 hover:text-gray-200"
-                    title="以提示词内容搜索相似项"
+                    class="flex h-6 w-6 items-center justify-center rounded transition-colors"
+                    :class="
+                      current?.has_vec
+                        ? 'text-gray-400 hover:bg-gray-700 hover:text-gray-200'
+                        : 'cursor-not-allowed text-gray-600'
+                    "
+                    :title="
+                      current?.has_vec
+                        ? '以提示词内容搜索相似项'
+                        : '未建立向量，请在设置页增量索引后检索'
+                    "
                     aria-label="以提示词内容搜索相似项"
+                    :aria-disabled="current?.has_vec ? 'false' : 'true'"
                     @click="openSimilarSearch"
                   >
                     <SimilarityIcon class="h-4 w-4" />

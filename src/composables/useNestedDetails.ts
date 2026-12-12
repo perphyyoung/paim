@@ -24,6 +24,8 @@ export interface SimilarQuery {
   sourceKind: "Image" | "Prompt";
   /** 查询源 id */
   sourceId: string;
+  /** 源是否已有向量（`vec IS NOT NULL`）：无向量时入口不可点，也不打开结果页 */
+  hasVec: boolean;
   /** 源文案：图像优先给「关联提示词内容」，没有才给文件名；提示词给内容 */
   sourceName?: string;
   /** 源文案类型：`content` 按内容渲染（多行、最多 3 行），`name` 单行截断 */
@@ -119,6 +121,11 @@ export function createNestedDetails(
   const similarZ = computed(() => overlayStackZ(zStack.value.indexOf(Z_SIMILAR)));
   const similarIsTop = computed(() => zStack.value[zStack.value.length - 1] === Z_SIMILAR);
   function openSimilar(query: SimilarQuery): void {
+    // 检索入口按源是否已有向量门控：无向量时现场算 embedding 的旧路径不再走这里
+    if (!query.hasVec) {
+      showToast("未建立向量，请在设置页增量索引后检索", "warning");
+      return;
+    }
     similar.value = query;
     // 入栈 / 抬到最上：结果页永远在该时刻的「发起详情」之上；点结果开出的详情再叠在它之上
     pushZ(Z_SIMILAR);

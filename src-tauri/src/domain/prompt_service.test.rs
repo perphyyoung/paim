@@ -257,7 +257,7 @@ fn list_related_images_groups_tags_per_image_without_crosstalk() {
     .unwrap();
     for id in ["i1", "i2"] {
         conn.execute(
-            "INSERT INTO images(id, file_name, stored_name, relative_path) VALUES (?1, 'a.png', 's.png', 'x')",
+            "INSERT INTO images(id, file_name, stored_name, relative_path, vec) VALUES (?1, 'a.png', 's.png', 'x', CASE WHEN ?1 = 'i1' THEN X'00' ELSE NULL END)",
             rusqlite::params![id],
         )
         .unwrap();
@@ -282,6 +282,8 @@ fn list_related_images_groups_tags_per_image_without_crosstalk() {
     let out = list_related_images_with(&conn, std::path::Path::new("/data"), "p1").unwrap();
     assert_eq!(out.len(), 2, "两张关联图像都要返回");
     assert_eq!(out[0].id, "i1");
+    assert!(out[0].has_vec, "i1 已建立向量");
+    assert!(!out[1].has_vec, "i2 未建立向量");
     assert_eq!(
         out[0].tags,
         vec!["a".to_string(), "b".to_string()],

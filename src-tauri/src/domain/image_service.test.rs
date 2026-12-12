@@ -595,7 +595,7 @@ fn list_related_prompts_groups_tags_per_prompt_without_crosstalk() {
         ("p2", "2024-01-02T00:00:00.000Z"),
     ] {
         conn.execute(
-            "INSERT INTO prompts(id, title, content, created_at) VALUES (?1, ?1, 'c', ?2)",
+            "INSERT INTO prompts(id, title, content, created_at, vec) VALUES (?1, ?1, 'c', ?2, CASE WHEN ?1 = 'p1' THEN X'00' ELSE NULL END)",
             rusqlite::params![id, at],
         )
         .unwrap();
@@ -621,6 +621,8 @@ fn list_related_prompts_groups_tags_per_prompt_without_crosstalk() {
     let out = list_related_prompts(&conn, "i1").unwrap();
     assert_eq!(out.len(), 2, "两条关联提示词都要返回");
     assert_eq!(out[0].id, "p1", "按 created_at 升序");
+    assert!(out[0].has_vec, "p1 已建立向量");
+    assert!(!out[1].has_vec, "p2 未建立向量");
     assert_eq!(
         out[0].tags,
         vec!["a".to_string(), "b".to_string()],

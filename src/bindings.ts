@@ -620,6 +620,8 @@ export type LinkedPrompt = {
 	remark: string,
 	is_favorite: boolean,
 	is_safe: boolean,
+	/**  相似度向量是否已建立（`vec IS NOT NULL`）：详情关联提示词的检索入口据此决定是否可点 */
+	has_vec: boolean,
 	tags: string[],
 };
 
@@ -882,6 +884,8 @@ export type RelatedImage = {
 	file_name: string,
 	/**  原图像绝对路径（前端配合 convertFileSrc 加载）。 */
 	src: string,
+	/**  相似度向量是否已建立（`vec IS NOT NULL`）：详情关联图的检索入口据此决定是否可点 */
+	has_vec: boolean,
 	tags: string[],
 };
 
