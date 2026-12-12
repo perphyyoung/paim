@@ -119,6 +119,9 @@ const lastRun = computed(() => {
   };
 });
 
+/// 固定反馈槽是否显示边框 / 底色；无反馈时保留高度但不画空白框
+const hasFeedback = computed(() => running.value || multiDim.value || lastRun.value !== null);
+
 const statusText = computed(() => {
   const s = status.value;
   if (!s) return "读取中…";
@@ -279,12 +282,7 @@ async function clearDim(dim: number) {
   <div class="flex items-center justify-between gap-3 py-3">
     <div class="min-w-0">
       <dt class="text-gray-400">{{ api.title }}</dt>
-      <dd class="text-sm text-gray-500">{{ statusText }}</dd>
-      <dd class="mt-1 text-xs text-gray-500">
-        {{ api.hint }}；换了 embedding 模型（或改了{{ api.rebuildHint }}）后需点
-        <span class="text-gray-400">全量重建</span
-        >，也可在下方只清掉旧维度再点「增量索引」；增量只补未建立的条目。检索用的返回条数与相似度阈值在结果弹窗里调整
-      </dd>
+      <dd class="truncate text-sm text-gray-500" :title="statusText">{{ statusText }}</dd>
     </div>
     <div class="flex shrink-0 items-center gap-2">
       <!-- aria-label 带上分组名（图像 / 提示词向量索引）：设置页两组按钮文本同名，
@@ -322,75 +320,75 @@ async function clearDim(dim: number) {
     </div>
   </div>
 
-  <!-- 维度不一致（疑似换过 embedding 模型）：检索只用同一维度的向量，其余会被排除。
-       给出按维度清空入口 —— 清掉旧维度再增量，不必为少数旧向量做整表全量重建 -->
+  <!-- 固定反馈槽：进度 / 维度冲突 / 上次摘要共用，切换状态不改变面板高度；
+       必须持续可见的原因与清空入口留在这里，解释性文字见右上帮助 -->
   <div
-    v-if="multiDim"
-    class="mb-2 rounded border px-3 py-2 text-xs border-amber-500/40 bg-amber-500/5 text-amber-400"
+    class="mt-2 h-24 shrink-0 overflow-y-auto rounded border px-3 py-2 text-xs"
+    :class="hasFeedback ? 'border-gray-700 bg-gray-900/30' : 'border-transparent bg-transparent'"
   >
-    <p>
-      库里存在多种维度的向量（疑似换过 embedding 模型）。检索只会用到同一维度的向量，其余会被排除；
-      请清掉要重建的旧维度，然后点「增量索引」重建。
-    </p>
-    <div class="mt-2 flex flex-wrap gap-2">
-      <button
-        v-for="d in status?.dims ?? []"
-        :key="d.dim"
-        type="button"
-        class="rounded border px-2 py-0.5 transition-colors border-red-500/60 text-red-400 hover:bg-red-500/10 disabled:opacity-50"
-        :disabled="running || peerRunning"
-        :aria-label="`${api.title}：清空维度 ${d.dim} 的向量`"
-        :title="`清空维度 ${d.dim}`"
-        @click="requestClearDim(d.dim, d.count)"
-      >
-        清空维度 {{ d.dim }}（{{ d.count }} {{ api.unit }}）
-      </button>
+    <div v-if="running" class="space-y-1.5">
+      <div class="flex items-center gap-2">
+        <div class="h-2 min-w-0 flex-1 overflow-hidden rounded-full bg-gray-700">
+          <div
+            class="h-full rounded-full bg-blue-600 transition-all"
+            :style="{ width: `${Math.min(100, Math.max(0, percent))}%` }"
+          ></div>
+        </div>
+        <span class="shrink-0 tabular-nums text-gray-300">{{ percent }}%</span>
+        <button
+          type="button"
+          class="shrink-0 rounded border px-2 py-0.5 text-xs text-gray-200 transition-colors border-gray-600 hover:bg-gray-700"
+          title="在下一个条目边界停止（在途请求跑完为止）"
+          :aria-label="`${api.title}：取消索引`"
+          @click="requestCancel"
+        >
+          取消索引
+        </button>
+      </div>
+      <p class="truncate text-sm text-gray-200">
+        {{
+          progress && progress.total > 0
+            ? `正在建立向量... (${progress.current}/${progress.total}，失败 ${progress.failed})`
+            : "准备中..."
+        }}
+        <span v-if="etaText" class="text-gray-400">· 剩余 {{ etaText }}</span>
+      </p>
+      <p class="truncate text-xs text-gray-500" :title="progress?.file_name ?? ''">
+        {{ progress?.file_name ?? "" }}
+      </p>
     </div>
-  </div>
 
-  <div v-if="running" class="py-3">
-    <div class="h-2 overflow-hidden rounded-full bg-gray-700">
-      <div
-        class="h-full rounded-full bg-blue-600 transition-all"
-        :style="{ width: `${Math.min(100, Math.max(0, percent))}%` }"
-      ></div>
+    <div v-else-if="multiDim" class="space-y-1.5">
+      <p class="text-amber-400">
+        库里存在多种维度的向量，检索只会用到同一维度的向量；请清掉旧维度后点「增量索引」。
+      </p>
+      <div class="flex flex-wrap gap-2">
+        <button
+          v-for="d in status?.dims ?? []"
+          :key="d.dim"
+          type="button"
+          class="rounded border px-2 py-0.5 transition-colors border-red-500/60 text-red-400 hover:bg-red-500/10 disabled:opacity-50"
+          :disabled="running || peerRunning"
+          :aria-label="`${api.title}：清空维度 ${d.dim} 的向量`"
+          :title="`清空维度 ${d.dim}`"
+          @click="requestClearDim(d.dim, d.count)"
+        >
+          清空维度 {{ d.dim }}（{{ d.count }} {{ api.unit }}）
+        </button>
+      </div>
     </div>
-    <p class="mt-2 text-sm text-gray-200">
-      {{
-        progress && progress.total > 0
-          ? `正在建立向量... (${progress.current}/${progress.total}，失败 ${progress.failed})`
-          : "准备中..."
-      }}
-      <span v-if="etaText" class="text-gray-400">· 剩余 {{ etaText }}</span>
-      <span v-if="progress && progress.total > 0" class="text-gray-400">· {{ percent }}%</span>
-    </p>
-    <p class="mt-1 break-all text-xs text-gray-500">{{ progress?.file_name ?? "" }}</p>
-    <p class="mt-1 text-xs text-gray-500">
-      可离开本页，任务在后端继续；回来后进度与剩余时间会继续显示
-    </p>
-    <div class="mt-2">
-      <button
-        type="button"
-        class="rounded border px-2 py-0.5 text-xs text-gray-200 transition-colors border-gray-600 hover:bg-gray-700"
-        title="在下一个条目边界停止（在途请求跑完为止）"
-        :aria-label="`${api.title}：取消索引`"
-        @click="requestCancel"
-      >
-        取消索引
-      </button>
-    </div>
-  </div>
 
-  <div v-else-if="lastRun" class="py-2 text-sm">
-    <p class="text-gray-200">
-      上次索引：共 {{ lastRun.total }} {{ api.unit }}，已建 {{ lastRun.indexed }}
-      {{ api.unit }}，失败 {{ lastRun.failed }} {{ api.unit
-      }}<template v-if="lastRun.pending > 0"
-        >，未处理 {{ lastRun.pending }} {{ api.unit }}</template
-      >
-    </p>
-    <!-- 中止原因要留在页面上：服务没起是常态（llama.cpp 不常驻），原因不能只出现在一次性 toast 里 -->
-    <p v-if="lastRun.reason" class="mt-1 text-xs text-amber-400">{{ lastRun.reason }}</p>
+    <div v-else-if="lastRun" class="space-y-1">
+      <p class="text-sm text-gray-200">
+        上次索引：共 {{ lastRun.total }} {{ api.unit }}，已建 {{ lastRun.indexed }}
+        {{ api.unit }}，失败 {{ lastRun.failed }} {{ api.unit
+        }}<template v-if="lastRun.pending > 0"
+          >，未处理 {{ lastRun.pending }} {{ api.unit }}</template
+        >
+      </p>
+      <!-- 中止原因要留在页面上：服务没起是常态（llama.cpp 不常驻），原因不能只出现在一次性 toast 里 -->
+      <p v-if="lastRun.reason" class="text-xs text-amber-400">{{ lastRun.reason }}</p>
+    </div>
   </div>
 
   <!-- 索引动作确认（增量 / 全量重建 / 清空；后两者 danger 样式） -->

@@ -13,8 +13,10 @@ const props = withDefaults(
     teleport?: boolean;
     /** 弹窗内帮助浮层用：第一次点外部只关帮助，不让点击穿透到父弹窗遮罩 */
     stopOutsideClick?: boolean;
+    /** 设置面板内的帮助浮层需盖在 z-128 面板之上；默认仍用于普通页面 */
+    zIndex?: number;
   }>(),
-  { teleport: true, stopOutsideClick: false },
+  { teleport: true, stopOutsideClick: false, zIndex: ModalZ.contextMenu },
 );
 
 const emit = defineEmits<{ (e: "open"): void; (e: "close"): void }>();
@@ -110,7 +112,7 @@ defineExpose({ close });
       :style="{
         top: pos.top,
         left: pos.left,
-        zIndex: teleport ? ModalZ.contextMenu : undefined,
+        zIndex: teleport ? props.zIndex : undefined,
       }"
     >
       <slot />

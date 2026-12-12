@@ -84,6 +84,23 @@ test("维度分布（单维度）：相似度设置报出已建立的维度与�
   e2eLog.info(`[step] 已给该提示词注入 ${OLD_DIM} 维向量`);
 
   const panel = await openSimilaritySettings(page);
+  // 帮助入口在右上关闭钮左侧，内容收起不占页面高度
+  const helpButton = panel.getByRole("button", { name: "相似度设置说明", exact: true });
+  const closeButton = panel.getByTitle("关闭", { exact: true });
+  const helpBox = await helpButton.boundingBox();
+  const closeBox = await closeButton.boundingBox();
+  expect(helpBox).not.toBeNull();
+  expect(closeBox).not.toBeNull();
+  expect(helpBox!.x + helpBox!.width).toBeLessThanOrEqual(closeBox!.x);
+  await helpButton.click();
+  const helpPanel = page.getByRole("dialog", { name: "相似度设置说明" });
+  await expect(helpPanel).toBeVisible();
+  await expect(helpPanel.getByRole("heading", { name: "索引方式", exact: true })).toBeVisible();
+  await expect(helpPanel.getByRole("heading", { name: "维度冲突", exact: true })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(helpPanel).toBeHidden();
+  e2eLog.info("[step] 相似度设置帮助入口位于关闭钮左侧，Esc 只关帮助");
+
   // 单维度：状态栏照旧只报维度；因为"不是混维"，不渲染按维度清空区
   await expect(panel.getByText(new RegExp(`维度 ${OLD_DIM}`))).toBeVisible();
   await expect(panel.getByText(/多种维度的向量/)).toBeHidden();
@@ -93,11 +110,19 @@ test("维度分布（单维度）：相似度设置报出已建立的维度与�
 
 test("维度分布（混维）：相似度设置列出各维度条数，可按维度只清掉旧维度", async ({ page }) => {
   await gotoPromptsPage(page);
+  await clearPromptVectors(page);
   const content = `e2e 维度混维 ${Date.now()}`;
+  const oldContent = `e2e 维度混维旧维 ${Date.now()}`;
   await createPromptViaDialog(page, content);
-  const id = await findPromptIdByContent(page, content);
-  // 表内此时已有上一用例的 8 维，再注入一个 4 维 → 混维
-  await seedSimilarityVectors(page, "Prompt", id, 4);
+  await createPromptViaDialog(page, oldContent);
+  // 本用例自己造 8 维 + 4 维，不依赖上一用例的残留数据
+  await seedSimilarityVectors(
+    page,
+    "Prompt",
+    await findPromptIdByContent(page, oldContent),
+    OLD_DIM,
+  );
+  await seedSimilarityVectors(page, "Prompt", await findPromptIdByContent(page, content), 4);
   e2eLog.info("[step] 已制造混维：8 维 + 4 维");
 
   const panel = await openSimilaritySettings(page);

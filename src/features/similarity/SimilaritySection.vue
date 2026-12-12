@@ -9,7 +9,7 @@ import { useToast } from "@/components/useToast";
 import SimilarityIndexPanel from "./SimilarityIndexPanel.vue";
 import type { IndexPanelApi } from "./indexPanel";
 // 服务级（地址 / 并发）取自 image 这一份即可：两类索引共用同一服务
-import { CONCURRENCY_RANGE, DEFAULT_BASE_URL, useSimilaritySettings } from "./settings";
+import { CONCURRENCY_RANGE, useSimilaritySettings } from "./settings";
 
 const { showToast } = useToast();
 const { baseUrl, concurrency, setBaseUrl, setConcurrency } = useSimilaritySettings("image");
@@ -78,14 +78,7 @@ const promptApi: IndexPanelApi = {
   </h3>
   <dl class="divide-y divide-gray-700">
     <div class="flex items-center justify-between gap-3 py-3">
-      <div class="min-w-0">
-        <dt class="text-gray-400">embedding 服务地址</dt>
-        <dd class="text-sm text-gray-500">
-          本地 llama.cpp 服务（需带
-          <code>--embeddings --pooling last -b 1024 -ub 1024</code> 启动）， 默认
-          <code>{{ DEFAULT_BASE_URL }}</code>
-        </dd>
-      </div>
+      <dt class="min-w-0 text-gray-400">embedding 服务地址</dt>
       <div class="flex shrink-0 items-center gap-2">
         <input
           :value="baseUrl"
@@ -106,24 +99,27 @@ const promptApi: IndexPanelApi = {
       </div>
     </div>
 
-    <div v-if="serviceText" class="py-2">
-      <p class="break-all text-xs text-gray-500">{{ serviceText }}</p>
+    <!-- 固定一行状态槽：测试前后都不改变面板高度；长错误用 title 看全文 -->
+    <div class="h-6 py-1">
+      <p
+        v-if="serviceText"
+        class="truncate text-xs text-gray-500"
+        :title="serviceText"
+        role="status"
+      >
+        {{ serviceText }}
+      </p>
     </div>
 
     <div class="flex items-center justify-between gap-3 py-3">
-      <div class="min-w-0">
-        <dt class="text-gray-400">索引并发数</dt>
-        <dd class="text-sm text-gray-500">
-          当前 {{ concurrency }} 路请求（{{ CONCURRENCY_RANGE.min }}~{{ CONCURRENCY_RANGE.max }}），
-          两类索引共用；不要超过服务端 <code>-np</code>，图像侧受服务端编码 CPU 限制，开满收益有限
-        </dd>
-      </div>
+      <dt class="min-w-0 text-gray-400">索引并发数</dt>
       <input
         :value="concurrency"
         type="number"
         :min="CONCURRENCY_RANGE.min"
         :max="CONCURRENCY_RANGE.max"
         aria-label="索引并发数"
+        :title="`范围 ${CONCURRENCY_RANGE.min}~${CONCURRENCY_RANGE.max}，详见右上说明`"
         class="w-24 shrink-0 rounded border bg-gray-800 px-2 py-1 text-sm text-gray-200 border-gray-600"
         @change="setConcurrency(Number(($event.target as HTMLInputElement).value))"
       />
