@@ -20,6 +20,7 @@ import MergePromptsModal from "@/features/prompt/components/MergePromptsModal.vu
 import { useNestedDetails } from "@/composables/useNestedDetails";
 import ScoreStepper from "./ScoreStepper.vue";
 import SimilarNotices from "./SimilarNotices.vue";
+import SimilarSearchHelpPopover from "./SimilarSearchHelpPopover.vue";
 import { noticeList, vecUnavailableNotice } from "./notices";
 import MediaCard from "@/components/MediaCard.vue";
 import { cardHoverPreviewVisible, closeCardHoverPreview } from "@/utils/cardHoverPreview";
@@ -48,6 +49,8 @@ const nested = useNestedDetails();
 /// 结果页是全局单例（页面级渲染，只保留最新一个）。z 由覆盖层栈给出：
 /// 点结果开出的详情后入栈 → 天然盖在本页之上；关掉详情出栈 → 本页重新可见。
 const modalZ = nested.similarZ;
+/// 帮助浮层打开时，结果页的 Esc 让位给它；关闭状态由 SimilarSearchHelpPopover 的 open/close 维护
+const helpOpen = ref(false);
 
 const imageSettings = useSimilaritySettings("image");
 const promptSettings = useSimilaritySettings("prompt");
@@ -252,6 +255,8 @@ function loadAll() {
 // ESC 关闭：capture + stopPropagation，避免同时触发下层详情弹窗的关闭
 function onKeydown(e: KeyboardEvent) {
   if (e.key !== "Escape") return;
+  // 帮助浮层由自身的 document 捕获监听关闭；本页的 window 捕获先触发，必须让位
+  if (helpOpen.value) return;
   // 卡片原图浮层由全局单例层先关；本页不处理这次 Esc，避免一次按键同时关两层
   if (cardHoverPreviewVisible.value) return;
   // 合并弹窗打开时由它自己处理 Esc
@@ -381,22 +386,23 @@ function pickPrompt(id: string) {
               >
                 {{ sourceName ?? sourceId }}
               </p>
-              <p class="text-xs text-gray-500">
-                查询源：{{
-                  sourceKind === "Image" ? "图像" : "提示词"
-                }}；两栏由同一向量检索（跨模态）， 条数 / 阈值 / 重查互相独立
+              <p class="truncate text-xs text-gray-500">
+                查询源：{{ sourceKind === "Image" ? "图像" : "提示词" }}
               </p>
             </div>
           </div>
-          <button
-            type="button"
-            class="h-6 w-6 shrink-0 rounded border leading-none text-gray-300 transition-colors border-gray-600 hover:bg-gray-700"
-            title="关闭"
-            aria-label="关闭"
-            @click="emit('close')"
-          >
-            ×
-          </button>
+          <div class="flex shrink-0 flex-col items-end gap-1">
+            <button
+              type="button"
+              class="h-7 w-7 rounded border leading-none text-gray-300 transition-colors border-gray-600 hover:bg-gray-700"
+              title="关闭"
+              aria-label="关闭"
+              @click="emit('close')"
+            >
+              ×
+            </button>
+            <SimilarSearchHelpPopover @open="helpOpen = true" @close="helpOpen = false" />
+          </div>
         </div>
 
         <!-- 主体：左图像 / 右提示词 -->
@@ -415,7 +421,7 @@ function pickPrompt(id: string) {
                 >
               </h4>
               <div class="flex shrink-0 items-center gap-2 text-xs text-gray-500">
-                <span v-if="imagesDirty" class="text-amber-400">条数 / 阈值已改</span>
+                <span v-if="imagesDirty" class="text-xs text-amber-400/80">条数 / 阈值已改</span>
                 <label class="flex items-center gap-1">
                   条数
                   <input
@@ -466,14 +472,9 @@ function pickPrompt(id: string) {
               <p v-if="imageLoading" class="p-2 text-sm text-gray-400">正在检索…</p>
               <div v-else-if="imageError" class="p-2">
                 <p class="break-all text-sm text-red-400">{{ imageError }}</p>
-                <!-- 服务未启动是常态（llama.cpp 不常驻）：错误之外还要给出下一步去哪 -->
-                <p class="mt-1 text-xs text-gray-500">
-                  检索依赖本地 embedding 服务：到「相似度设置」用「测试」确认服务与地址；
-                  服务未启动不影响其余功能
-                </p>
               </div>
-              <p v-else-if="imageRows.length === 0" class="p-2 text-sm text-gray-400">
-                没有达到阈值的相似图像（可调低左栏阈值后点左栏「重查」）
+              <p v-else-if="imageRows.length === 0" class="truncate p-2 text-xs text-gray-500">
+                没有达到阈值的相似图像
               </p>
               <div v-else class="flex h-full min-h-0 gap-1">
                 <VirtualGrid
@@ -521,7 +522,7 @@ function pickPrompt(id: string) {
                 </span>
               </h4>
               <div class="flex shrink-0 items-center gap-2 text-xs text-gray-500">
-                <span v-if="promptsDirty" class="text-amber-400">条数 / 阈值已改</span>
+                <span v-if="promptsDirty" class="text-xs text-amber-400/80">条数 / 阈值已改</span>
                 <label class="flex items-center gap-1">
                   条数
                   <input
@@ -572,13 +573,9 @@ function pickPrompt(id: string) {
               <p v-if="promptLoading" class="p-2 text-sm text-gray-400">正在检索…</p>
               <div v-else-if="promptError" class="p-2">
                 <p class="break-all text-sm text-red-400">{{ promptError }}</p>
-                <p class="mt-1 text-xs text-gray-500">
-                  检索依赖本地 embedding 服务：到「相似度设置」用「测试」确认服务与地址；
-                  服务未启动不影响其余功能
-                </p>
               </div>
-              <p v-else-if="promptRows.length === 0" class="p-2 text-sm text-gray-400">
-                没有达到阈值的相似提示词（可调低右栏阈值后点右栏「重查」）
+              <p v-else-if="promptRows.length === 0" class="truncate p-2 text-xs text-gray-500">
+                没有达到阈值的相似提示词
               </p>
               <div v-else class="flex h-full min-h-0 gap-1">
                 <VirtualGrid
@@ -640,13 +637,6 @@ function pickPrompt(id: string) {
             </div>
           </section>
         </div>
-
-        <p class="mt-2 shrink-0 text-xs text-gray-500">
-          两栏的条数 / 阈值 / 重置 /
-          重查互相独立（同模态与跨模态的余弦分布不同）；各栏改完点该栏「重查」生效并记住；点击结果会在本页之上打开对应详情（本页保留，关掉详情即回到这里）；
-          源为提示词时提示词结果卡右上角有「合并提示词」图标（源为图像时该图标不可点）；本页需点 ✕ /
-          遮罩 / Esc 显式关闭
-        </p>
       </div>
 
       <MergePromptsModal

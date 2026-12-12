@@ -1,13 +1,14 @@
 <script setup lang="ts">
 /**
  * 主页搜索说明浮层（搜索框右侧「?」）：提示词 / 图像两页共用，仅「搜索范围」按 scope 不同。
+ * 浮层外壳（按钮、定位、Esc / 外部点击关闭、z 层）由 HelpPopoverShell 提供。
  *
  * 正则语法表里的每个示例都必须与 `src-tauri/src/infra/regexp.test.rs` 的
  * `SUPPORTED_EXAMPLES` / `UNSUPPORTED_EXAMPLES` 保持一致 —— 改文案必须同步单测（示例即契约）。
  * 语法行为由该单测覆盖；e2e 只验证浮层开关与范围文案，不逐条跑正则。
  */
-import { computed, onBeforeUnmount, ref } from "vue";
-import { ModalZ } from "@/utils/modalZ";
+import { computed, ref } from "vue";
+import HelpPopoverShell from "@/components/HelpPopoverShell.vue";
 
 const props = withDefaults(
   defineProps<{
@@ -20,12 +21,8 @@ const props = withDefaults(
 
 const emit = defineEmits<{ (e: "open"): void }>();
 
-const PANEL_MARGIN = 8;
-
-const open = ref(false);
-const btnRef = ref<HTMLButtonElement | null>(null);
-const panelRef = ref<HTMLElement | null>(null);
-const pos = ref({ top: "0px", left: "0px" });
+const shellRef = ref<InstanceType<typeof HelpPopoverShell> | null>(null);
+defineExpose({ close: () => shellRef.value?.close() });
 
 /// 搜索范围：三个域字段不同（提示词多「翻译」，图像按文件名，笔记只有标题 / 正文）
 const scopeLabel = computed(() => {
@@ -64,152 +61,75 @@ const unsupportedRows: SyntaxRow[] = [
   { syntax: "(?(1)...)", desc: "条件分组", example: "—" },
   { syntax: "(?#...)", desc: "注释", example: "—" },
 ];
-
-function openPanel() {
-  const rect = btnRef.value?.getBoundingClientRect();
-  if (!rect) return;
-  // 宽度 = 半屏（与模板的 w-[50vw] 一致）；面板中线对齐按钮中线，再夹进视口
-  const width = Math.min(Math.round(window.innerWidth / 2), window.innerWidth - 2 * PANEL_MARGIN);
-  const left = Math.min(
-    Math.max(PANEL_MARGIN, rect.left + rect.width / 2 - width / 2),
-    Math.max(PANEL_MARGIN, window.innerWidth - width - PANEL_MARGIN),
-  );
-  pos.value = { top: `${rect.bottom + 6}px`, left: `${left}px` };
-  open.value = true;
-  emit("open");
-  document.addEventListener("click", onDocClick, true);
-  document.addEventListener("keydown", onKeydown, true);
-  window.addEventListener("resize", close);
-  window.addEventListener("scroll", close);
-}
-
-function close() {
-  if (!open.value) return;
-  open.value = false;
-  document.removeEventListener("click", onDocClick, true);
-  document.removeEventListener("keydown", onKeydown, true);
-  window.removeEventListener("resize", close);
-  window.removeEventListener("scroll", close);
-}
-
-function toggle() {
-  if (open.value) close();
-  else openPanel();
-}
-
-function onDocClick(e: MouseEvent) {
-  const target = e.target as Node | null;
-  if (!target) return;
-  if (btnRef.value?.contains(target) || panelRef.value?.contains(target)) return;
-  close();
-}
-
-function onKeydown(e: KeyboardEvent) {
-  if (e.key !== "Escape") return;
-  // 帮助浮层在 modal dialog 内时，必须阻止 Escape 的原生默认行为，否则 dialog 会一起关闭。
-  e.preventDefault();
-  e.stopPropagation();
-  close();
-}
-
-onBeforeUnmount(close);
-
-defineExpose({ close });
 </script>
 
 <template>
-  <button
-    ref="btnRef"
-    type="button"
-    class="h-7 w-7 shrink-0 rounded-md text-center font-mono text-xs transition-colors"
-    :class="
-      open
-        ? 'bg-amber-500/20 text-amber-300'
-        : 'text-gray-400 hover:bg-gray-700 hover:text-gray-200'
-    "
-    aria-label="搜索说明"
-    aria-controls="search-help-panel"
-    :aria-expanded="open"
-    title="搜索说明"
-    @click="toggle"
+  <HelpPopoverShell
+    ref="shellRef"
+    panel-id="search-help-panel"
+    label="搜索说明"
+    :teleport="teleport"
+    @open="emit('open')"
   >
-    ?
-  </button>
+    <h4 class="mb-1 text-[13px] font-medium text-gray-200">{{ scopeLabel }}搜索范围</h4>
+    <p class="text-gray-400">
+      {{ scopeText }}；任一字段命中即算命中（OR）。 子串模式不区分 ASCII 大小写，中文按子串匹配。
+    </p>
 
-  <Teleport to="body" :disabled="!teleport">
-    <div
-      v-if="open"
-      id="search-help-panel"
-      ref="panelRef"
-      role="dialog"
-      aria-label="搜索说明"
-      class="fixed max-h-[70vh] w-[50vw] max-w-[calc(100vw-2rem)] overflow-y-auto rounded-lg border p-4 text-xs leading-5 shadow-lg border-gray-700 bg-gray-800"
-      :style="{
-        top: pos.top,
-        left: pos.left,
-        zIndex: teleport ? ModalZ.contextMenu : undefined,
-      }"
-    >
-      <h4 class="mb-1 text-[13px] font-medium text-gray-200">{{ scopeLabel }}搜索范围</h4>
-      <p class="text-gray-400">
-        {{ scopeText }}；任一字段命中即算命中（OR）。 子串模式不区分 ASCII 大小写，中文按子串匹配。
-      </p>
+    <h4 class="mb-1 mt-3 text-[13px] font-medium text-gray-200">正则模式</h4>
+    <ul class="list-disc space-y-0.5 pl-4 text-gray-400">
+      <li>
+        点搜索框右侧 <code class="text-gray-300">.*</code> 开启 / 关闭；也可输入
+        <code class="text-gray-300">/表达式/</code>（等价，开关关闭时也生效）。
+      </li>
+      <li>正则默认区分大小写，需要时写 <code class="text-gray-300">(?i)</code>。</li>
+      <li>语法错误会提示「非法正则表达式」：结果为空，但列表不会阻塞。</li>
+    </ul>
 
-      <h4 class="mb-1 mt-3 text-[13px] font-medium text-gray-200">正则模式</h4>
-      <ul class="list-disc space-y-0.5 pl-4 text-gray-400">
-        <li>
-          点搜索框右侧 <code class="text-gray-300">.*</code> 开启 / 关闭；也可输入
-          <code class="text-gray-300">/表达式/</code>（等价，开关关闭时也生效）。
-        </li>
-        <li>正则默认区分大小写，需要时写 <code class="text-gray-300">(?i)</code>。</li>
-        <li>语法错误会提示「非法正则表达式」：结果为空，但列表不会阻塞。</li>
-      </ul>
+    <h4 class="mb-1 mt-3 text-[13px] font-medium text-gray-200">已支持</h4>
+    <table class="w-full border-collapse">
+      <thead>
+        <tr class="text-gray-500">
+          <th class="border-b py-1 pr-2 text-left font-normal border-gray-700">写法</th>
+          <th class="border-b py-1 pr-2 text-left font-normal border-gray-700">说明</th>
+          <th class="border-b py-1 text-left font-normal border-gray-700">示例</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr v-for="row in supportedRows" :key="row.syntax" class="align-top text-gray-400">
+          <td
+            class="border-b py-1 pr-2 font-mono whitespace-nowrap border-gray-700/60 text-gray-300"
+          >
+            {{ row.syntax }}
+          </td>
+          <td class="border-b py-1 pr-2 border-gray-700/60">{{ row.desc }}</td>
+          <td class="border-b py-1 font-mono break-all border-gray-700/60">{{ row.example }}</td>
+        </tr>
+      </tbody>
+    </table>
 
-      <h4 class="mb-1 mt-3 text-[13px] font-medium text-gray-200">已支持</h4>
-      <table class="w-full border-collapse">
-        <thead>
-          <tr class="text-gray-500">
-            <th class="border-b py-1 pr-2 text-left font-normal border-gray-700">写法</th>
-            <th class="border-b py-1 pr-2 text-left font-normal border-gray-700">说明</th>
-            <th class="border-b py-1 text-left font-normal border-gray-700">示例</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr v-for="row in supportedRows" :key="row.syntax" class="align-top text-gray-400">
-            <td
-              class="border-b py-1 pr-2 font-mono whitespace-nowrap border-gray-700/60 text-gray-300"
-            >
-              {{ row.syntax }}
-            </td>
-            <td class="border-b py-1 pr-2 border-gray-700/60">{{ row.desc }}</td>
-            <td class="border-b py-1 font-mono break-all border-gray-700/60">{{ row.example }}</td>
-          </tr>
-        </tbody>
-      </table>
+    <h4 class="mb-1 mt-3 text-[13px] font-medium text-gray-200">明确不支持</h4>
+    <table class="w-full border-collapse">
+      <thead>
+        <tr class="text-gray-500">
+          <th class="border-b py-1 pr-2 text-left font-normal border-gray-700">写法</th>
+          <th class="border-b py-1 pr-2 text-left font-normal border-gray-700">说明</th>
+          <th class="border-b py-1 text-left font-normal border-gray-700">示例</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr v-for="row in unsupportedRows" :key="row.syntax" class="align-top text-gray-400">
+          <td class="border-b py-1 font-mono break-all border-gray-700/60 text-gray-300">
+            {{ row.syntax }}
+          </td>
+          <td class="border-b py-1 pr-2 border-gray-700/60">{{ row.desc }}</td>
+          <td class="border-b py-1 font-mono break-all border-gray-700/60">{{ row.example }}</td>
+        </tr>
+      </tbody>
+    </table>
 
-      <h4 class="mb-1 mt-3 text-[13px] font-medium text-gray-200">明确不支持</h4>
-      <table class="w-full border-collapse">
-        <thead>
-          <tr class="text-gray-500">
-            <th class="border-b py-1 pr-2 text-left font-normal border-gray-700">写法</th>
-            <th class="border-b py-1 pr-2 text-left font-normal border-gray-700">说明</th>
-            <th class="border-b py-1 text-left font-normal border-gray-700">示例</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr v-for="row in unsupportedRows" :key="row.syntax" class="align-top text-gray-400">
-            <td class="border-b py-1 pr-2 font-mono break-all border-gray-700/60 text-gray-300">
-              {{ row.syntax }}
-            </td>
-            <td class="border-b py-1 pr-2 border-gray-700/60">{{ row.desc }}</td>
-            <td class="border-b py-1 font-mono break-all border-gray-700/60">{{ row.example }}</td>
-          </tr>
-        </tbody>
-      </table>
-
-      <p class="mt-3 text-gray-500">
-        全表逐列匹配：尽量从具体字符写起，<code class="text-gray-400">.*</code> 前缀不会更快。
-      </p>
-    </div>
-  </Teleport>
+    <p class="mt-3 text-gray-500">
+      全表逐列匹配：尽量从具体字符写起，<code class="text-gray-400">.*</code> 前缀不会更快。
+    </p>
+  </HelpPopoverShell>
 </template>

@@ -168,6 +168,8 @@ test("检索结果页提醒：本表维度不一致的条目被排除时，对�
   const { imageId } = await uploadImageWithPrompt(page, content, app.mockImagePath);
   // 把这张图改成旧维度 → 相对 2048 维的查询，它会被候选筛选排除并计数
   await seedSimilarityVectors(page, "Image", imageId, OLD_DIM);
+  // 源提示词也要有向量：检索入口已按 has_vec 门控，无向量时按钮禁用，点不出结果页
+  await seedSimilarityVectors(page, "Prompt", await findPromptIdByContent(page, content), MOCK_DIM);
   e2eLog.info(`[step] 已把关联图像改成 ${OLD_DIM} 维（对 ${MOCK_DIM} 维查询是不一致项）`);
 
   await gotoPromptsPage(page);

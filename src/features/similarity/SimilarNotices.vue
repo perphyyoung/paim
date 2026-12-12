@@ -11,7 +11,7 @@ defineProps<{ items: NoticeItem[] }>();
   <div
     v-if="items.length"
     role="status"
-    class="shrink-0 border-b px-3 py-1.5 text-xs leading-5 text-amber-400 border-gray-700 bg-amber-400/5"
+    class="shrink-0 border-b px-3 py-1 text-xs leading-4 text-amber-400/80 border-gray-700 bg-amber-400/[0.03]"
   >
     <ul class="space-y-1">
       <li v-for="(n, i) in items" :key="i" class="flex gap-1.5">
