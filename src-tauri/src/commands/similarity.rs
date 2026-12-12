@@ -23,7 +23,7 @@ use crate::infra::error::AppError;
 use serde::{Deserialize, Serialize};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::Mutex;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 use tauri::{AppHandle, Manager, State};
 use tauri_specta::Event;
 
@@ -47,16 +47,20 @@ pub struct SimilarityIndexProgress {
     pub file_name: String,
     /// 预估剩余毫秒（尚无足够样本时为 0）
     pub eta_ms: u64,
+    /// 是否暂停：任务仍在跑，但在下一个条目边界等待恢复
+    pub paused: bool,
     /// 中止原因（用户取消 / 连续失败）；正常跑完为空串
     pub reason: String,
 }
 
-/// 索引任务状态：重入保护 + 取消请求 + 当前进度快照。
+/// 索引任务状态：重入保护 + 取消 / 暂停请求 + 当前进度快照。
 #[derive(Default)]
 pub struct SimilarityState {
     indexing: AtomicBool,
     /// 取消请求：设置页「取消」置位，任务在下一个条目边界收尾（在途请求跑完为止）
     cancel: AtomicBool,
+    /// 暂停请求：在下一个条目边界等待，取消优先于暂停
+    paused: AtomicBool,
     progress: Mutex<SimilarityIndexProgress>,
 }
 
@@ -163,7 +167,10 @@ async fn resolve_target(
 
 /// 更新快照并广播进度：只在 `current` 前进时发布（多线程完成顺序不定，避免进度回退）；
 /// 事件按 [`PROGRESS_STEPS`] 降频推送，但首条与末条（`running = false`，带中止原因）必推。
-fn publish(app: &AppHandle, state: &SimilarityState, next: SimilarityIndexProgress) {
+fn publish(app: &AppHandle, state: &SimilarityState, mut next: SimilarityIndexProgress) {
+    // 逐条 tick 的 paused 字段只是占位：暂停以任务状态为准，
+    // 避免暂停瞬间的在途条目完成事件把 UI 翻回「暂停 / 正在建立向量」。
+    next.paused = state.paused.load(Ordering::SeqCst);
     let mut emit = true;
     if let Ok(mut slot) = state.progress.lock() {
         if next.running && next.current < slot.current {
@@ -232,7 +239,38 @@ pub async fn clear_image_embeddings_by_dim(
 #[specta::specta]
 pub fn cancel_image_index(state: State<'_, SimilarityState>) -> bool {
     state.cancel.store(true, Ordering::SeqCst);
+    state.paused.store(false, Ordering::SeqCst);
     state.indexing.load(Ordering::SeqCst)
+}
+
+/// 请求暂停正在跑的图像索引：在下一个条目边界等待，取消优先于暂停。
+#[tauri::command]
+#[specta::specta]
+pub fn pause_image_index(app: AppHandle, state: State<'_, SimilarityState>) -> bool {
+    if !state.indexing.load(Ordering::SeqCst) {
+        return false;
+    }
+    state.paused.store(true, Ordering::SeqCst);
+    if let Ok(mut p) = state.progress.lock() {
+        p.paused = true;
+        let _ = p.clone().emit(&app);
+    }
+    true
+}
+
+/// 恢复正在跑的图像索引。
+#[tauri::command]
+#[specta::specta]
+pub fn resume_image_index(app: AppHandle, state: State<'_, SimilarityState>) -> bool {
+    if !state.indexing.load(Ordering::SeqCst) {
+        return false;
+    }
+    state.paused.store(false, Ordering::SeqCst);
+    if let Ok(mut p) = state.progress.lock() {
+        p.paused = false;
+        let _ = p.clone().emit(&app);
+    }
+    true
 }
 
 /// 建立图像向量索引：`Full` 先清空全部向量再全量，`Incremental` 只补 `vec IS NULL`。
@@ -262,6 +300,7 @@ pub async fn index_image_embeddings(
         return Err(AppError::Message("索引任务已在运行".into()));
     }
     state.cancel.store(false, Ordering::SeqCst);
+    state.paused.store(false, Ordering::SeqCst);
     // 线程内需要 `'static` 的 AppHandle：`state` 借用了 `app`，故克隆一份交给任务
     let task_app = app.clone();
     let workers = concurrency.clamp(1, 8);
@@ -308,6 +347,7 @@ pub async fn index_image_embeddings(
                     failed: 0,
                     file_name: String::new(),
                     eta_ms: 0,
+                    paused: false,
                     reason: reason.clone(),
                 },
             );
@@ -353,6 +393,7 @@ pub async fn index_image_embeddings(
                     failed: t.failed,
                     file_name: t.label,
                     eta_ms: t.eta_ms,
+                    paused: t.paused,
                     reason: t.reason,
                 },
             );
@@ -364,6 +405,7 @@ pub async fn index_image_embeddings(
             stored_dim,
             workers,
             &task_state.cancel,
+            &task_state.paused,
             &hooks,
             &emit,
         );
@@ -386,6 +428,7 @@ pub async fn index_image_embeddings(
             failed: outcome.failed,
             label: String::new(),
             eta_ms: 0,
+            paused: false,
             reason: outcome.reason.clone(),
         });
         Ok(SimilarityIndexSummary {
@@ -464,6 +507,7 @@ struct IndexTick {
     /// 当前条目标签（图像=相对路径，提示词=标题）
     label: String,
     eta_ms: u64,
+    paused: bool,
     reason: String,
 }
 
@@ -497,6 +541,7 @@ fn run_index<Item: Sync>(
     stored_dim: Option<usize>,
     workers: usize,
     cancel: &AtomicBool,
+    paused: &AtomicBool,
     hooks: &IndexHooks<'_, Item>,
     publish: &(dyn Fn(IndexTick) + Sync),
 ) -> IndexOutcome {
@@ -518,6 +563,7 @@ fn run_index<Item: Sync>(
         failed: 0,
         label: String::new(),
         eta_ms: 0,
+        paused: false,
         reason: String::new(),
     });
 
@@ -525,6 +571,16 @@ fn run_index<Item: Sync>(
         for _ in 0..workers {
             scope.spawn(|| loop {
                 // 取消 / 已中止：在条目边界退出（在途请求让它跑完）
+                if halted.load(Ordering::SeqCst) || cancel.load(Ordering::SeqCst) {
+                    break;
+                }
+                // 暂停：在条目边界等待恢复；取消优先，暂停期间不领取新条目
+                while paused.load(Ordering::SeqCst)
+                    && !halted.load(Ordering::SeqCst)
+                    && !cancel.load(Ordering::SeqCst)
+                {
+                    std::thread::sleep(Duration::from_millis(100));
+                }
                 if halted.load(Ordering::SeqCst) || cancel.load(Ordering::SeqCst) {
                     break;
                 }
@@ -581,6 +637,7 @@ fn run_index<Item: Sync>(
                     failed: failed.load(Ordering::SeqCst),
                     label: (hooks.label)(item),
                     eta_ms,
+                    paused: false,
                     reason: String::new(),
                 });
             });
@@ -661,22 +718,28 @@ pub struct PromptIndexProgress {
     pub file_name: String,
     /// 预估剩余毫秒（尚无足够样本时为 0）
     pub eta_ms: u64,
+    /// 是否暂停：任务仍在跑，但在下一个条目边界等待恢复
+    pub paused: bool,
     /// 中止原因（用户取消 / 连续失败）；正常跑完为空串
     pub reason: String,
 }
 
-/// 提示词索引任务状态：重入保护 + 取消请求 + 当前进度快照（与图像侧互不影响）。
+/// 提示词索引任务状态：重入保护 + 取消 / 暂停请求 + 当前进度快照（与图像侧互不影响）。
 #[derive(Default)]
 pub struct PromptIndexState {
     indexing: AtomicBool,
     /// 取消请求：设置页「取消」置位，任务在下一个条目边界收尾（在途请求跑完为止）
     cancel: AtomicBool,
+    /// 暂停请求：在下一个条目边界等待，取消优先于暂停
+    paused: AtomicBool,
     progress: Mutex<PromptIndexProgress>,
 }
 
 /// 更新快照并广播：只在 `current` 前进时发布（多线程完成顺序不定，避免进度回退）；
 /// 事件按 [`PROGRESS_STEPS`] 降频推送，但首条与末条（`running = false`，带中止原因）必推。
-fn publish_prompt(app: &AppHandle, state: &PromptIndexState, next: PromptIndexProgress) {
+fn publish_prompt(app: &AppHandle, state: &PromptIndexState, mut next: PromptIndexProgress) {
+    // 与图像侧同口径：逐条 tick 不能覆盖任务级暂停状态
+    next.paused = state.paused.load(Ordering::SeqCst);
     let mut emit = true;
     if let Ok(mut slot) = state.progress.lock() {
         if next.running && next.current < slot.current {
@@ -733,7 +796,38 @@ pub async fn clear_prompt_embeddings_by_dim(
 #[specta::specta]
 pub fn cancel_prompt_index(state: State<'_, PromptIndexState>) -> bool {
     state.cancel.store(true, Ordering::SeqCst);
+    state.paused.store(false, Ordering::SeqCst);
     state.indexing.load(Ordering::SeqCst)
+}
+
+/// 请求暂停正在跑的提示词索引：在下一个条目边界等待，取消优先于暂停。
+#[tauri::command]
+#[specta::specta]
+pub fn pause_prompt_index(app: AppHandle, state: State<'_, PromptIndexState>) -> bool {
+    if !state.indexing.load(Ordering::SeqCst) {
+        return false;
+    }
+    state.paused.store(true, Ordering::SeqCst);
+    if let Ok(mut p) = state.progress.lock() {
+        p.paused = true;
+        let _ = p.clone().emit(&app);
+    }
+    true
+}
+
+/// 恢复正在跑的提示词索引。
+#[tauri::command]
+#[specta::specta]
+pub fn resume_prompt_index(app: AppHandle, state: State<'_, PromptIndexState>) -> bool {
+    if !state.indexing.load(Ordering::SeqCst) {
+        return false;
+    }
+    state.paused.store(false, Ordering::SeqCst);
+    if let Ok(mut p) = state.progress.lock() {
+        p.paused = false;
+        let _ = p.clone().emit(&app);
+    }
+    true
 }
 
 /// 建立提示词向量索引：只对 `prompts.content` 计算向量（不含标题 / 翻译 / 备注）。
@@ -763,6 +857,7 @@ pub async fn index_prompt_embeddings(
         return Err(AppError::Message("提示词索引任务已在运行".into()));
     }
     state.cancel.store(false, Ordering::SeqCst);
+    state.paused.store(false, Ordering::SeqCst);
     let task_app = app.clone();
     let workers = concurrency.clamp(1, 8);
     let result = crate::infra::task::spawn_blocking("提示词索引", move || {
@@ -803,6 +898,7 @@ pub async fn index_prompt_embeddings(
                     failed: 0,
                     file_name: String::new(),
                     eta_ms: 0,
+                    paused: false,
                     reason: reason.clone(),
                 },
             );
@@ -844,6 +940,7 @@ pub async fn index_prompt_embeddings(
                     failed: t.failed,
                     file_name: t.label,
                     eta_ms: t.eta_ms,
+                    paused: t.paused,
                     reason: t.reason,
                 },
             );
@@ -855,6 +952,7 @@ pub async fn index_prompt_embeddings(
             stored_dim,
             workers,
             &task_state.cancel,
+            &task_state.paused,
             &hooks,
             &emit,
         );
@@ -877,6 +975,7 @@ pub async fn index_prompt_embeddings(
             failed: outcome.failed,
             label: String::new(),
             eta_ms: 0,
+            paused: false,
             reason: outcome.reason.clone(),
         });
         Ok(SimilarityIndexSummary {

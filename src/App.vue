@@ -15,6 +15,8 @@ import StatsModal from "@/components/StatsModal.vue";
 import ToastHost from "@/components/ToastHost.vue";
 import { useToast } from "@/components/useToast";
 import CardHoverPreviewLayer from "@/components/CardHoverPreviewLayer.vue";
+import SimilarityIndexTask from "@/features/similarity/SimilarityIndexTask.vue";
+import { useIndexTask } from "@/features/similarity/useIndexTask";
 import { homeCardInfoVisible, toggleHomeCardInfo } from "@/utils/homeCardInfo";
 
 // 应用启动即应用持久化的全局字号缩放与字体家族
@@ -36,6 +38,7 @@ function onHomeCardInfoKeydown(e: KeyboardEvent) {
 onMounted(async () => {
   document.addEventListener("keydown", onHomeCardInfoKeydown);
   document.addEventListener("keydown", onPageShortcutKeydown);
+  void useIndexTask().restore();
   unlistenGlobalShortcut = await events.globalShortcut.listen(() => {
     settingsOpen.value = !settingsOpen.value;
   });
@@ -294,6 +297,9 @@ function reloadAll() {
     </main>
 
     <ToastHost />
+
+    <!-- 全局相似度索引进度：可最小化到右下角，设置面板关闭后仍存活 -->
+    <SimilarityIndexTask />
 
     <!-- 卡片悬停原图预览（全局单例浮层，状态机见 utils/cardHoverPreview.ts） -->
     <CardHoverPreviewLayer />

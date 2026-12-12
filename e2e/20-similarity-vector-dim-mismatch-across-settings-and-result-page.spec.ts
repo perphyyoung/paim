@@ -172,18 +172,20 @@ test("增量索引遇维度不一致：直接终止、不入库，并把原因�
     .first()
     .click()
     .catch(() => {});
-  // 原因要留在页面上（服务相关问题不能只出现在一次性 toast 里）
-  await expect(panel.getByText(/与本表已存维度 8 不一致/)).toBeVisible({ timeout: 5_000 });
+  // 原因要留在任务结果弹窗里（服务相关问题不能只出现在一次性 toast 里）
+  const taskModal = page.getByRole("dialog", { name: "提示词向量索引进度", exact: true });
+  await expect(taskModal.getByText(/与本表已存维度 8 不一致/)).toBeVisible({ timeout: 5_000 });
   // 计数三态：待处理的一条都没跑 → 已建 0；未处理 = 本次任务的全部待处理条数
   // （条数按现场查得，别写死：上一条用例被 clearPromptVectors 清过的提示词也会落进待处理）
   const before = await promptStatus(page);
   const pendingBefore = before.total - before.indexed;
-  await expect(panel.getByText(/已建 0 条/)).toBeVisible();
-  await expect(panel.getByText(new RegExp(`未处理 ${pendingBefore} 条`))).toBeVisible();
+  await expect(taskModal.getByText(/已建 0 条/)).toBeVisible();
+  await expect(taskModal.getByText(new RegExp(`未处理 ${pendingBefore} 条`))).toBeVisible();
   // 冲突那条不入库、不计失败：分布仍是单一 8 维，待建那条仍无向量
   const st = await promptStatus(page);
   expect(st.dims).toEqual([{ dim: OLD_DIM, count: 1 }]);
   expect(st.indexed).toBe(1);
+  await taskModal.getByRole("button", { name: "关闭索引任务", exact: true }).click();
   e2eLog.info("[step] 增量已在维度不一致处终止，未续写混杂，计数也未把未处理算成已建");
 });
 

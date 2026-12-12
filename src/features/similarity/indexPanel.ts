@@ -16,6 +16,8 @@ export interface IndexProgressLike {
   failed: number;
   file_name: string;
   eta_ms: number;
+  /** 是否暂停：任务仍在跑，但在条目边界等待恢复 */
+  paused: boolean;
   /** 中止原因（用户取消 / 连续失败）；正常跑完为空串 */
   reason: string;
 }
@@ -46,7 +48,11 @@ export interface IndexStatusLike {
 }
 
 /** 父组件注入的「类别差异」：命令、事件与文案。 */
+export type IndexTaskKind = "image" | "prompt";
+
 export interface IndexPanelApi {
+  /** 索引域：图像 / 提示词，供全局任务弹窗区分标题 */
+  kind: IndexTaskKind;
   /** 小节标题，如「图像向量索引」 */
   title: string;
   /** 句子里用的类别名，如「图像」/「提示词」 */
@@ -67,6 +73,9 @@ export interface IndexPanelApi {
   index: (mode: "Incremental" | "Full") => Promise<IndexSummaryLike>;
   /** 请求取消正在跑的索引（下一个条目边界生效）；返回是否确实有任务在跑 */
   cancel: () => Promise<boolean>;
+  /** 暂停 / 恢复（下一个条目边界生效）；返回是否确实有任务在跑 */
+  pause: () => Promise<boolean>;
+  resume: () => Promise<boolean>;
   clear: () => Promise<number>;
   /** 只清空指定维度的向量（换模型后清掉旧维度再增量，避免整表全量重建）；返回清除条数 */
   clearDim: (dim: number) => Promise<number>;

@@ -21,6 +21,8 @@ const TYPE_CLASSES: Record<ToastType, string> = {
     <!-- toast 全部居中显示：底部易被忽略，居中确保被注意到（错误/警告停留 4s） -->
     <!-- ModalZ.toast：永驻最高层，不被任何界面遮挡（设置面板 panelShell / 面板内子窗口与确认弹窗 panelShellChild / 顶层模态 mergePromptsModal …）；容器不拦截点击，toast 本体可点 -->
     <div
+      role="region"
+      aria-label="全局提示"
       class="pointer-events-none fixed inset-0 flex flex-col items-center justify-center gap-2"
       :style="{ zIndex: ModalZ.toast }"
     >

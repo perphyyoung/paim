@@ -216,6 +216,10 @@ export const commands = {
 	 *  返回当前是否确实有任务在跑（未运行时无副作用，避免误报「已取消」）。
 	 */
 	cancelImageIndex: () => __TAURI_INVOKE<boolean>("cancel_image_index"),
+	/**  请求暂停正在跑的图像索引：在下一个条目边界等待，取消优先于暂停。 */
+	pauseImageIndex: () => __TAURI_INVOKE<boolean>("pause_image_index"),
+	/**  恢复正在跑的图像索引。 */
+	resumeImageIndex: () => __TAURI_INVOKE<boolean>("resume_image_index"),
 	/**  清空全部向量（设置页「清空」，之后可重建）。 */
 	clearImageEmbeddings: () => __TAURI_INVOKE<number>("clear_image_embeddings"),
 	/**
@@ -252,6 +256,10 @@ export const commands = {
 	 *  返回当前是否确实有任务在跑。
 	 */
 	cancelPromptIndex: () => __TAURI_INVOKE<boolean>("cancel_prompt_index"),
+	/**  请求暂停正在跑的提示词索引：在下一个条目边界等待，取消优先于暂停。 */
+	pausePromptIndex: () => __TAURI_INVOKE<boolean>("pause_prompt_index"),
+	/**  恢复正在跑的提示词索引。 */
+	resumePromptIndex: () => __TAURI_INVOKE<boolean>("resume_prompt_index"),
 	/**  清空全部提示词向量（设置页「清空」，之后可重建）。 */
 	clearPromptEmbeddings: () => __TAURI_INVOKE<number>("clear_prompt_embeddings"),
 	/**
@@ -874,6 +882,8 @@ export type PromptIndexProgress = {
 	file_name: string,
 	/**  预估剩余毫秒（尚无足够样本时为 0） */
 	eta_ms: number,
+	/**  是否暂停：任务仍在跑，但在下一个条目边界等待恢复 */
+	paused: boolean,
 	/**  中止原因（用户取消 / 连续失败）；正常跑完为空串 */
 	reason: string,
 };
@@ -928,6 +938,8 @@ export type SimilarityIndexProgress = {
 	file_name: string,
 	/**  预估剩余毫秒（尚无足够样本时为 0） */
 	eta_ms: number,
+	/**  是否暂停：任务仍在跑，但在下一个条目边界等待恢复 */
+	paused: boolean,
 	/**  中止原因（用户取消 / 连续失败）；正常跑完为空串 */
 	reason: string,
 };

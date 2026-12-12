@@ -4,18 +4,15 @@
 // 检索参数（条数上限 / 相似度阈值）只服务「查询」场景，放在合并后的结果页里
 // （SimilarSearchModal.vue：左图像 / 右提示词两栏，各有一套阈值）。
 import { ref } from "vue";
-import { commands, events } from "@/bindings";
+import { commands } from "@/bindings";
 import { useToast } from "@/components/useToast";
 import SimilarityIndexPanel from "./SimilarityIndexPanel.vue";
-import type { IndexPanelApi } from "./indexPanel";
+import { imageApi, promptApi } from "./indexApis";
 // 服务级（地址 / 并发）取自 image 这一份即可：两类索引共用同一服务
 import { CONCURRENCY_RANGE, useSimilaritySettings } from "./settings";
 
 const { showToast } = useToast();
 const { baseUrl, concurrency, setBaseUrl, setConcurrency } = useSimilaritySettings("image");
-// 两类索引互斥：一方运行中，另一方的动作按钮禁用
-const imageRunning = ref(false);
-const promptRunning = ref(false);
 
 const serviceText = ref("");
 const testing = ref(false);
@@ -34,42 +31,6 @@ async function testService() {
     testing.value = false;
   }
 }
-
-/// 图像侧索引面板：以图搜图的向量（预处理成 JPEG 后送服务）
-const imageApi: IndexPanelApi = {
-  title: "图像向量索引",
-  label: "图像",
-  unit: "张",
-  hint: "图像会先转成「JPEG + 长边 1024」再送服务（服务端不认 webp）",
-  rebuildHint: "预处理规则",
-  clearHint: "图像文件、标签、提示词关联都不受影响",
-  pageKey: "images",
-  status: () => commands.similarityStatus(),
-  progress: () => commands.similarityIndexProgress(),
-  listen: (cb) => events.similarityIndexProgress.listen((e) => cb(e.payload)),
-  index: (mode) => commands.indexImageEmbeddings(baseUrl.value, mode, concurrency.value),
-  cancel: () => commands.cancelImageIndex(),
-  clear: () => commands.clearImageEmbeddings(),
-  clearDim: (dim) => commands.clearImageEmbeddingsByDim(dim),
-};
-
-/// 提示词侧索引面板：只对提示词内容计算向量，走同一服务的文本通路
-const promptApi: IndexPanelApi = {
-  title: "提示词向量索引",
-  label: "提示词",
-  unit: "条",
-  hint: "只对提示词内容（content）计算向量，标题 / 翻译 / 备注不参与",
-  rebuildHint: "内容口径",
-  clearHint: "提示词、关联图像与标签都不受影响",
-  pageKey: "prompts",
-  status: () => commands.promptEmbeddingStatus(),
-  progress: () => commands.promptIndexProgress(),
-  listen: (cb) => events.promptIndexProgress.listen((e) => cb(e.payload)),
-  index: (mode) => commands.indexPromptEmbeddings(baseUrl.value, mode, concurrency.value),
-  cancel: () => commands.cancelPromptIndex(),
-  clear: () => commands.clearPromptEmbeddings(),
-  clearDim: (dim) => commands.clearPromptEmbeddingsByDim(dim),
-};
 </script>
 
 <template>
@@ -128,21 +89,13 @@ const promptApi: IndexPanelApi = {
 
   <h3 class="mb-2 mt-4 text-xs font-semibold uppercase tracking-wide text-gray-500">图像相似度</h3>
   <dl class="divide-y divide-gray-700">
-    <SimilarityIndexPanel
-      :api="imageApi"
-      :peer-running="promptRunning"
-      @update:running="imageRunning = $event"
-    />
+    <SimilarityIndexPanel :api="imageApi" />
   </dl>
 
   <h3 class="mb-2 mt-4 text-xs font-semibold uppercase tracking-wide text-gray-500">
     提示词相似度
   </h3>
   <dl class="divide-y divide-gray-700">
-    <SimilarityIndexPanel
-      :api="promptApi"
-      :peer-running="imageRunning"
-      @update:running="promptRunning = $event"
-    />
+    <SimilarityIndexPanel :api="promptApi" />
   </dl>
 </template>

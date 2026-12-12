@@ -480,7 +480,7 @@ export function expectToast(page: Page, text: string) {
 /// toast 自身的停留时长/点击关闭等行为由 06-toast-notification 专项覆盖，业务用例不重复验证。
 /// 同文案多条（上一用例残留 + 本次新出）逐个点掉；点击瞬间已自行消失不算失败，最后统一校验不可见。
 export async function expectToastAndDismiss(page: Page, text: string): Promise<void> {
-  const toast = page.getByText(text);
+  const toast = page.getByRole("region", { name: "全局提示" }).getByText(text);
   await expect(toast.first()).toBeVisible();
   for (let n = await toast.count(); n > 0; n--) {
     await toast
@@ -608,6 +608,15 @@ export async function closeSimilaritySettings(page: Page): Promise<void> {
   await expect(panel).toBeHidden({ timeout: 5_000 });
 }
 
+/// 全局索引进度弹窗：完成后先收起 toast，再关闭结果弹窗，避免挡住后续设置面板操作。
+export async function closeIndexTask(page: Page): Promise<void> {
+  const modal = page.getByRole("dialog", { name: /向量索引进度$/, exact: true });
+  await expect(modal).toBeVisible({ timeout: 5_000 });
+  await expectToastAndDismiss(page, "索引完成");
+  await modal.getByRole("button", { name: "关闭索引任务", exact: true }).click();
+  await expect(modal).toBeHidden({ timeout: 5_000 });
+}
+
 /// 跑一次相似度索引：相似度设置面板 → 对应分组点「增量索引」→ 确认「开始」→ 等完成 toast。
 /// 依赖 `PAIM_EMBEDDING_MOCK=1`（fixture 已注入）：假实现按输入派生确定性伪向量，无需真实服务。
 /// 前置：该类别存在未建向量的条目（增量只补 `vec IS NULL`），否则只弹「没有待建立向量」的提示。
@@ -617,7 +626,7 @@ export async function runSimilarityIndex(page: Page, kind: "image" | "prompt"): 
   const group = kind === "image" ? "图像向量索引" : "提示词向量索引";
   await panel.getByRole("button", { name: `${group}：增量索引` }).click();
   await page.getByRole("button", { name: "开始" }).click();
-  await expectToastAndDismiss(page, "索引完成");
+  await closeIndexTask(page);
   e2eLog.info(`[step] ${group}：增量索引完成`);
 }
 
