@@ -621,6 +621,16 @@ export async function runSimilarityIndex(page: Page, kind: "image" | "prompt"): 
   e2eLog.info(`[step] ${group}：增量索引完成`);
 }
 
+/// 相似度用例的一对可区分提示词内容：互不包含，便于用 `getByText(exact)` 精确定位卡片。
+/// tag 按 spec 文件分配，避免并行 worker 在同一毫秒内造出同名内容。
+export function similarityContentPair(tag: string): { source: string; other: string } {
+  const stamp = Date.now();
+  return {
+    source: `e2e 相似度源图像 ${tag} ${stamp}`,
+    other: `e2e 相似度对照图像 ${tag} ${stamp}`,
+  };
+}
+
 /// 相似结果页的某一栏（两栏是 `aria-label` 为「相似图像」/「相似提示词」的 section）
 export function similarResultPane(modal: Locator, kind: "image" | "prompt"): Locator {
   return modal.getByRole("region", { name: kind === "image" ? "相似图像" : "相似提示词" });
