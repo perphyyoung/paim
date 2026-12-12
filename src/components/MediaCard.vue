@@ -84,7 +84,7 @@ const emit = defineEmits<{
   (e: "contextmenu", ev: MouseEvent): void;
 }>();
 
-// 「显示主页卡片信息」开关（App 左下角/Alt+I）只作用于 home：关闭时主页卡的文字与整卡遮罩
+// 「显示主页卡片信息」开关（App 侧栏中部/Alt+I）只作用于 home：关闭时主页卡的文字与整卡遮罩
 // 一起隐去，只剩背景图；相似度结果与回收站始终展示信息与遮罩，不受开关影响。
 const showHomeCardInfo = computed(() => props.variant !== "home" || homeCardInfoVisible.value);
 

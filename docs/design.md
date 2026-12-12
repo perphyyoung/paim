@@ -106,6 +106,11 @@
 - 适用范围：详情 / 相似结果 / 设置面板 / 统计 / 回收站 / 标签管理 / 实体选择 / 上传 / 新建 / 合并 / 全屏查看 / 笔记图像高度面板。搜索框清除、最近搜索清除、条目移除 / 标签 ✕ 不属于关闭控件，保持各自样式。
 - PanelShell（通用设置 / 相似度设置 / 帮助）的关闭钮位于面板内右上角 `right-3 top-3 z-10`，不放到面板外；其他弹窗沿用各自头部内的关闭位置。
 
+### 左侧栏分组
+
+- 顶部：提示词 / 图像 / 笔记主页导航；中部：不打开弹窗的「刷新缓存」与「主页卡片信息」开关；底部：帮助 / 统计 / 相似度设置 / 设置等面板入口。
+- 中部操作组用 `my-auto` 在顶部导航与底部工具组之间垂直居中；按钮尺寸、title 与快捷键不变。
+
 ### 批量操作栏（`BatchActionBar`）
 
 - 用 `role="toolbar"` + `aria-label="批量操作"`，内部按「选择操作 / 常规操作 / 危险操作 / 退出」分成 `role="group"`，组间用 `role="separator" aria-orientation="vertical"` 分隔；容器保留 `focusgroup="toolbar wrap"`，不支持的 WebView 用 roving tabindex 退回。
@@ -381,7 +386,7 @@ showToast(message, type?, duration?); // type 默认 "info"；duration 缺省按
 - 正文行（`content`）：多行、`whitespace-pre-wrap`、**左对齐**；垂直方向放得下时居中、放不下时顶对齐并裁掉开头以下部分（运行时测量，组件更新后重测）。
 - 标签行（CardTagRow）：水平居中，超出由组件汇聚为「+n」。
 - 底部标题（`title`）：居中单行截断，悬停 title 提示全文（主页传 `titleTip`，文案为「排序字段：值」）；其下副标题（`subTitle`）为灰色小字，回收站固定传「删除于 …」。
-- 无 `title` / `subTitle` / `content` 时对应区域整块不渲染；「显示主页卡片信息」总开关（`homeCardInfoVisible`，App 左下角 / Alt+I）只作用于两个主页的 `home` 变体——关闭时文字区与遮罩整体隐藏；相似度结果与回收站始终展示，不读开关。组件内统一由派生量 `showHomeCardInfo = variant !== "home" || homeCardInfoVisible` 控制。
+- 无 `title` / `subTitle` / `content` 时对应区域整块不渲染；「显示主页卡片信息」总开关（`homeCardInfoVisible`，App 侧栏中部 / Alt+I）只作用于两个主页的 `home` 变体——关闭时文字区与遮罩整体隐藏；相似度结果与回收站始终展示，不读开关。组件内统一由派生量 `showHomeCardInfo = variant !== "home" || homeCardInfoVisible` 控制。
 
 ### 场景 props 映射
 

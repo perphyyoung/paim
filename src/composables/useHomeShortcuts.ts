@@ -5,7 +5,7 @@ import { isTextEditingTarget } from "@/utils/focus";
 /**
  * 页面局部快捷键（提示词/图像主页）：
  * - Ctrl/Cmd+F 聚焦搜索
- * - F5 整页刷新（与左下「刷新缓存」同逻辑）
+ * - F5 整页刷新（与侧栏中部「刷新缓存」同逻辑）
  * - Ctrl+T 折叠/展开标签筛选区
  * - Ctrl+A 全选（焦点在输入框时放行原生文本全选）
  * 主页切换 Ctrl+P/I/N 由 App.vue 全局注册。

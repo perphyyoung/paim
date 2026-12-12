@@ -162,70 +162,71 @@ function reloadAll() {
         </svg>
       </RouterLink>
 
-      <!-- 底部固定：帮助 / 刷新缓存 / 信息(卡片内容开关) / 统计 / 相似度设置 / 设置
-           （mt-auto 把首个按钮及之后全部压到底部） -->
+      <!-- 中部：非弹窗操作（刷新 / 卡片信息）；底部：帮助 / 统计 / 相似度设置 / 设置 -->
+      <div class="my-auto flex flex-col items-center gap-2">
+        <button
+          type="button"
+          title="刷新缓存 (F5)"
+          class="flex h-10 w-10 items-center justify-center rounded-lg transition-colors text-gray-400 hover:bg-gray-700"
+          @click="reloadAll"
+        >
+          <svg
+            xmlns="http://www.w3.org/2000/svg"
+            class="h-5 w-5"
+            fill="none"
+            viewBox="0 0 24 24"
+            stroke="currentColor"
+            stroke-width="1.5"
+          >
+            <path
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"
+            />
+          </svg>
+        </button>
+        <!-- 主页卡片信息开关：关闭后主页卡片仅剩背景图（对齐 pm 的「信息」按钮，Alt+I） -->
+        <button
+          type="button"
+          :title="`${homeCardInfoVisible ? '隐藏' : '显示'}主页卡片信息 (Alt+I)`"
+          class="flex h-10 w-10 items-center justify-center rounded-lg transition-colors"
+          :class="
+            homeCardInfoVisible
+              ? 'text-gray-300 hover:bg-gray-700'
+              : 'bg-gray-700 text-gray-500 hover:bg-gray-600'
+          "
+          @click="toggleHomeCardInfo"
+        >
+          <svg
+            xmlns="http://www.w3.org/2000/svg"
+            class="h-5 w-5"
+            fill="none"
+            viewBox="0 0 24 24"
+            stroke="currentColor"
+            stroke-width="1.5"
+          >
+            <path
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              d="M2.036 12.322a1.012 1.012 0 010-.639C3.423 7.51 7.36 4.5 12 4.5c4.638 0 8.573 3.007 9.963 7.178.07.207.07.431 0 .639C20.577 16.49 16.64 19.5 12 19.5c-4.638 0-8.573-3.007-9.963-7.178z"
+            />
+            <path
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"
+            />
+          </svg>
+        </button>
+      </div>
       <button
         type="button"
         title="帮助"
         aria-label="帮助"
-        class="mt-auto flex h-10 w-10 items-center justify-center rounded-lg transition-colors text-gray-400 hover:bg-gray-700"
+        class="flex h-10 w-10 items-center justify-center rounded-lg transition-colors text-gray-400 hover:bg-gray-700"
         @click="helpOpen = true"
       >
         <!-- 半角问号：无快捷键，故 title 只写动作名（约束见 docs/添加键盘快捷键.md 第六节） -->
         <span class="text-lg leading-none">?</span>
-      </button>
-      <button
-        type="button"
-        title="刷新缓存 (F5)"
-        class="flex h-10 w-10 items-center justify-center rounded-lg transition-colors text-gray-400 hover:bg-gray-700"
-        @click="reloadAll"
-      >
-        <svg
-          xmlns="http://www.w3.org/2000/svg"
-          class="h-5 w-5"
-          fill="none"
-          viewBox="0 0 24 24"
-          stroke="currentColor"
-          stroke-width="1.5"
-        >
-          <path
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"
-          />
-        </svg>
-      </button>
-      <!-- 主页卡片信息开关：关闭后主页卡片仅剩背景图（对齐 pm 的「信息」按钮，Alt+I） -->
-      <button
-        type="button"
-        :title="`${homeCardInfoVisible ? '隐藏' : '显示'}主页卡片信息 (Alt+I)`"
-        class="flex h-10 w-10 items-center justify-center rounded-lg transition-colors"
-        :class="
-          homeCardInfoVisible
-            ? 'text-gray-300 hover:bg-gray-700'
-            : 'bg-gray-700 text-gray-500 hover:bg-gray-600'
-        "
-        @click="toggleHomeCardInfo"
-      >
-        <svg
-          xmlns="http://www.w3.org/2000/svg"
-          class="h-5 w-5"
-          fill="none"
-          viewBox="0 0 24 24"
-          stroke="currentColor"
-          stroke-width="1.5"
-        >
-          <path
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            d="M2.036 12.322a1.012 1.012 0 010-.639C3.423 7.51 7.36 4.5 12 4.5c4.638 0 8.573 3.007 9.963 7.178.07.207.07.431 0 .639C20.577 16.49 16.64 19.5 12 19.5c-4.638 0-8.573-3.007-9.963-7.178z"
-          />
-          <path
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"
-          />
-        </svg>
       </button>
       <button
         type="button"
