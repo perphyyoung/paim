@@ -18,7 +18,7 @@ import { usePromptNormalize } from "@/composables/usePromptNormalize";
 import HighlightText from "@/components/HighlightText.vue";
 import NavAndIndex from "@/components/NavAndIndex.vue";
 import TagChip from "@/components/TagChip.vue";
-import SimilarityIcon from "@/components/SimilarityIcon.vue";
+import SimilarityEntryButton from "@/features/similarity/components/SimilarityEntryButton.vue";
 import ContextMenu from "@/components/ContextMenu.vue";
 import ConfirmDialog from "@/components/ConfirmDialog.vue";
 import { formatLocalTime } from "@/utils/date";
@@ -740,26 +740,13 @@ const fmtLocal = formatLocalTime;
                 提示词内容
               </div>
               <div class="flex items-center gap-1">
-                <button
+                <SimilarityEntryButton
                   v-if="currentPrompt"
-                  type="button"
-                  class="flex h-6 w-6 items-center justify-center rounded transition-colors"
-                  :class="
-                    currentPrompt.has_vec
-                      ? 'text-gray-400 hover:bg-gray-700 hover:text-gray-200'
-                      : 'cursor-not-allowed text-gray-600'
-                  "
-                  :title="
-                    currentPrompt.has_vec
-                      ? '以提示词内容搜索相似项'
-                      : '未建立向量，请在设置页增量索引后检索'
-                  "
-                  aria-label="以提示词内容搜索相似项"
-                  :aria-disabled="currentPrompt.has_vec ? 'false' : 'true'"
+                  class="relative"
+                  label="以提示词内容搜索相似项"
+                  :enabled="!!currentPrompt.has_vec"
                   @click="openSimilarFromPrompt"
-                >
-                  <SimilarityIcon class="h-4 w-4" />
-                </button>
+                />
                 <button
                   type="button"
                   class="rounded px-2 py-0.5 text-xs transition-colors text-gray-400 hover:bg-gray-700"
@@ -831,26 +818,15 @@ const fmtLocal = formatLocalTime;
           />
           <p v-else class="text-sm text-gray-500">无图像</p>
           <!-- 相似检索：大图右下角，hover / 键盘聚焦才显示（无图时没有可检索的源） -->
-          <button
+          <SimilarityEntryButton
             v-if="current"
-            type="button"
-            class="absolute bottom-3 right-3 z-10 flex h-7 w-7 items-center justify-center rounded bg-black/60 opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100"
-            :class="
-              current.has_vec
-                ? 'text-gray-200 hover:bg-black/80'
-                : 'cursor-not-allowed text-gray-500'
-            "
-            :title="
-              current.has_vec
-                ? `以图像 ${current.file_name} 搜索相似项`
-                : '未建立向量，请在设置页增量索引后检索'
-            "
-            :aria-label="`以图像 ${current.file_name} 搜索相似项`"
-            :aria-disabled="current.has_vec ? 'false' : 'true'"
+            class="absolute bottom-3 right-3 z-10 opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
+            variant="overlay"
+            size="md"
+            :label="`以图像 ${current.file_name} 搜索相似项`"
+            :enabled="!!current.has_vec"
             @click.stop="openSimilar"
-          >
-            <SimilarityIcon class="h-4 w-4" />
-          </button>
+          />
           <!-- 导航 + 索引：图像区底部居中，与提示词详情共用组件 -->
           <div class="absolute bottom-3 left-1/2 z-10 -translate-x-1/2">
             <NavAndIndex

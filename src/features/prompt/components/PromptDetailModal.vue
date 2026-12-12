@@ -18,7 +18,7 @@ import { useNestedDetails } from "@/composables/useNestedDetails";
 import HighlightText from "@/components/HighlightText.vue";
 import NavAndIndex from "@/components/NavAndIndex.vue";
 import TagChip from "@/components/TagChip.vue";
-import SimilarityIcon from "@/components/SimilarityIcon.vue";
+import SimilarityEntryButton from "@/features/similarity/components/SimilarityEntryButton.vue";
 import ContextMenu from "@/components/ContextMenu.vue";
 import ConfirmDialog from "@/components/ConfirmDialog.vue";
 import ImagePickerModal from "@/features/prompt/components/ImagePickerModal.vue";
@@ -921,25 +921,13 @@ async function onPickerImported() {
                 <!-- 相似检索：hover 卡片才显示（与图像详情大图同一手法）。
                      用 opacity 而不是同卡片另两个按钮的 hidden：保住 tab 序，键盘 Tab 到时显形；
                      pointer-events 门控让不可见时点不中，hover 卡片后才可点 -->
-                <button
-                  type="button"
-                  class="pointer-events-none absolute bottom-1 right-1 z-[2] flex h-6 w-6 items-center justify-center rounded bg-black/60 opacity-0 transition-opacity group-hover:pointer-events-auto group-hover:opacity-100 focus-visible:opacity-100"
-                  :class="
-                    img.has_vec
-                      ? 'text-gray-200 hover:bg-black/80'
-                      : 'cursor-not-allowed text-gray-500'
-                  "
-                  :title="
-                    img.has_vec
-                      ? `以图像 ${img.file_name} 搜索相似项`
-                      : '未建立向量，请在设置页增量索引后检索'
-                  "
-                  :aria-label="`以图像 ${img.file_name} 搜索相似项`"
-                  :aria-disabled="img.has_vec ? 'false' : 'true'"
+                <SimilarityEntryButton
+                  class="pointer-events-none absolute bottom-1 right-1 z-[2] opacity-0 group-hover:pointer-events-auto group-hover:opacity-100 focus-visible:opacity-100"
+                  variant="overlay"
+                  :label="`以图像 ${img.file_name} 搜索相似项`"
+                  :enabled="!!img.has_vec"
                   @click.stop="openSimilarFromImage(img)"
-                >
-                  <SimilarityIcon class="h-4 w-4" />
-                </button>
+                />
               </li>
             </ul>
           </div>
@@ -1092,26 +1080,13 @@ async function onPickerImported() {
                   >
                     规范化
                   </button>
-                  <button
+                  <SimilarityEntryButton
                     v-if="!edit"
-                    type="button"
-                    class="flex h-6 w-6 items-center justify-center rounded transition-colors"
-                    :class="
-                      current?.has_vec
-                        ? 'text-gray-400 hover:bg-gray-700 hover:text-gray-200'
-                        : 'cursor-not-allowed text-gray-600'
-                    "
-                    :title="
-                      current?.has_vec
-                        ? '以提示词内容搜索相似项'
-                        : '未建立向量，请在设置页增量索引后检索'
-                    "
-                    aria-label="以提示词内容搜索相似项"
-                    :aria-disabled="current?.has_vec ? 'false' : 'true'"
+                    class="relative"
+                    label="以提示词内容搜索相似项"
+                    :enabled="!!current?.has_vec"
                     @click="openSimilarSearch"
-                  >
-                    <SimilarityIcon class="h-4 w-4" />
-                  </button>
+                  />
                   <button
                     type="button"
                     class="rounded px-2 py-0.5 text-xs transition-colors text-gray-400 hover:bg-gray-700"

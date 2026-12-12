@@ -7,7 +7,8 @@
  *   确认后保存、向量失效；未索引时无确认框直接保存（本就无向量可失效）。
  *
  * 相似度入口按源的 `has_vec`（vec IS NOT NULL）门控：可点＝`aria-disabled="false"`，
- * 不可点＝`aria-disabled="true"`（仍可聚焦，title 说明原因）。向量计数直查
+ * 不可点＝`aria-disabled="true"`（仍可聚焦，title 说明原因）。四处入口共用共享组件，
+ * 用例同时断言 title：可点＝按钮可访问名，不可点＝增量索引提示。向量计数直查
  * `prompt_embedding_status`（indexed 字段），不依赖设置页 DOM。
  *
  * 另覆盖编辑态的「规范化」按钮（内容字段右上、复制左侧，**仅编辑态**）：它只把 canonical
@@ -55,6 +56,8 @@ async function editContentAndSave(detail: Locator, next: string): Promise<void> 
 
 type SimilarEntrySource = "image" | "prompt";
 
+const SIMILAR_ENTRY_DISABLED_TITLE = "未建立向量，请在设置页增量索引后检索";
+
 /// 两个详情各自的相似度入口：名称互不重叠，按源类型取即可（不碰内容图角色）。
 function similarEntry(detail: Locator, source: SimilarEntrySource): Locator {
   return source === "prompt"
@@ -63,14 +66,19 @@ function similarEntry(detail: Locator, source: SimilarEntrySource): Locator {
 }
 
 /// 入口禁用态即向量状态：enabled=true 表示已索引（可点）。
+/// 共享组件收口 title：可点时等于可访问名，禁用时给出增量索引提示。
 async function expectSimilarEntry(
   detail: Locator,
   source: SimilarEntrySource,
   enabled: boolean,
 ): Promise<void> {
-  await expect(similarEntry(detail, source)).toHaveAttribute(
-    "aria-disabled",
-    enabled ? "false" : "true",
+  const entry = similarEntry(detail, source);
+  const name = await entry.getAttribute("aria-label");
+  expect(name, "相似度入口必须有可访问名").not.toBeNull();
+  await expect(entry).toHaveAttribute("aria-disabled", enabled ? "false" : "true");
+  await expect(entry).toHaveAttribute(
+    "title",
+    enabled ? (name ?? "") : SIMILAR_ENTRY_DISABLED_TITLE,
   );
 }
 

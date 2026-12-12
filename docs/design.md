@@ -317,7 +317,7 @@ showToast(message, type?, duration?); // type 默认 "info"；duration 缺省按
 
 ### 相似度检索入口
 
-- 详情页不再展示独立的向量状态徽标；同一状态由相似度检索入口表达：查询源 `vec IS NOT NULL` 时 `aria-disabled="false"`（可点），否则 `aria-disabled="true"`（灰显、title 提示增量索引，但仍可聚焦）。
+- 详情页不再展示独立的向量状态徽标；同一状态由共享组件 `SimilarityEntryButton` 表达。查询源 `vec IS NOT NULL` 时 `aria-disabled="false"`（可点：靛蓝实心底、白色图标、实线边框，hover / active 有反馈），否则 `aria-disabled="true"`（灰底虚线、灰图标与斜杠，title 提示增量索引，但仍可聚焦）；不靠细边框着色做区分。
 - 四处入口共用 `useNestedDetails.openSimilar` 的 `hasVec` 闸门：无向量不打开结果页，也不再现场算 embedding；`LinkedPrompt` / `RelatedImage` 与两张卡片投影一样带 `has_vec`。
 - 图像详情大图右下角、提示词详情关联图右下角仅 hover / 键盘聚焦才显示；两处内容字段右上角入口常显。
 
