@@ -20,8 +20,11 @@ const PREF_EXACT_KEYS = [
   "fontScale",
   "fontFamily",
   "homeCardInfoVisible",
+  // 旧键只读兼容；新写入使用 cardHoverPreview*，两者都随偏好文件走。
   "homeCardHoverPreviewDelay",
   "homeCardHoverPreviewEnabled",
+  "cardHoverPreviewDelay",
+  "cardHoverPreviewEnabled",
   "paim.blockSize",
   "paim.quickTags.image",
   "paim.quickTags.prompt",

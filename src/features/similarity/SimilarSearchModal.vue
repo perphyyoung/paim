@@ -22,6 +22,7 @@ import ScoreStepper from "./ScoreStepper.vue";
 import SimilarNotices from "./SimilarNotices.vue";
 import { noticeList, vecUnavailableNotice } from "./notices";
 import MediaCard from "@/components/MediaCard.vue";
+import { cardHoverPreviewVisible, closeCardHoverPreview } from "@/utils/cardHoverPreview";
 import { DEFAULT_LIMIT, DEFAULT_MIN_SCORE, LIMIT_RANGE, useSimilaritySettings } from "./settings";
 
 const props = defineProps<{
@@ -226,6 +227,7 @@ async function loadPrompts(over?: { limit: number; minScore: number }) {
 
 /// 该栏的显式提交：草稿写入对应类别的偏好（记住，供下次查询）后只重查这一栏
 function requeryImages() {
+  closeCardHoverPreview();
   const limit = normLimit(draftLimitImages.value);
   draftLimitImages.value = limit;
   imageSettings.setLimit(limit);
@@ -250,6 +252,8 @@ function loadAll() {
 // ESC 关闭：capture + stopPropagation，避免同时触发下层详情弹窗的关闭
 function onKeydown(e: KeyboardEvent) {
   if (e.key !== "Escape") return;
+  // 卡片原图浮层由全局单例层先关；本页不处理这次 Esc，避免一次按键同时关两层
+  if (cardHoverPreviewVisible.value) return;
   // 合并弹窗打开时由它自己处理 Esc
   if (mergeOpen.value) return;
   // 上面还叠着「点结果开出的详情」时不响应 Esc：先关掉详情（用它的 ✕）再关本页，
@@ -309,6 +313,7 @@ watch(
       loadAll();
     } else {
       window.removeEventListener("keydown", onKeydown, true);
+      closeCardHoverPreview();
       reset();
     }
   },
@@ -319,12 +324,14 @@ watch(
   () => [props.sourceKind, props.sourceId] as const,
   () => {
     if (!props.open) return;
+    closeCardHoverPreview();
     syncDrafts();
     loadAll();
   },
 );
 onUnmounted(() => {
   window.removeEventListener("keydown", onKeydown, true);
+  closeCardHoverPreview();
 });
 
 function pickImage(id: string) {
@@ -481,6 +488,7 @@ function pickPrompt(id: string) {
                       variant="similar"
                       :item="item.card"
                       :thumb="imageThumbs[item.card.id] ?? ''"
+                      :preview-image-id="item.card.id"
                       :score="item.score"
                       :title="item.card.file_name"
                       :card-size="width"

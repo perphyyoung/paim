@@ -5,12 +5,12 @@ import { open as openFileDialog, save as saveFileDialog } from "@tauri-apps/plug
 import { appVersion } from "@/version";
 import { useFontFamily, useFontScale, FONT_SCALE_LIMITS } from "@/utils/font";
 import {
-  HOME_CARD_HOVER_PREVIEW_DELAY_LIMITS,
-  homeCardHoverPreviewDelayMs,
-  homeCardHoverPreviewEnabled,
-  setHomeCardHoverPreviewDelay,
-  setHomeCardHoverPreviewEnabled,
-} from "@/utils/homeCardHoverPreview";
+  CARD_HOVER_PREVIEW_DELAY_LIMITS,
+  cardHoverPreviewDelayMs,
+  cardHoverPreviewEnabled,
+  setCardHoverPreviewDelay,
+  setCardHoverPreviewEnabled,
+} from "@/utils/cardHoverPreview";
 import ConfirmDialog from "@/components/ConfirmDialog.vue";
 import FontSelect from "@/components/FontSelect.vue";
 import { useToast } from "@/components/useToast";
@@ -40,13 +40,13 @@ function onFontScaleInput(e: Event) {
 // 字体家族：空串 = 默认字体栈；写入 CSS 变量 --font-family（tailwind fontFamily.sans 消费）
 const { fontFamily, setFontFamily } = useFontFamily();
 
-// 主页卡片悬停预览：延迟滑块 + 总开关（同一行）；改完即时写入偏好，无需重启
+// 卡片悬停预览：延迟滑块 + 总开关（同一行）；改完即时写入偏好，无需重启
 type InputEl = HTMLInputElement;
 function onHoverPreviewDelayInput(e: Event) {
-  setHomeCardHoverPreviewDelay(Number((e.target as InputEl).value));
+  setCardHoverPreviewDelay(Number((e.target as InputEl).value));
 }
 function onHoverPreviewEnabledChange(e: Event) {
-  setHomeCardHoverPreviewEnabled((e.target as InputEl).checked);
+  setCardHoverPreviewEnabled((e.target as InputEl).checked);
 }
 
 const dataDir = ref("");
@@ -253,16 +253,16 @@ onMounted(loadDataDir);
 
       <div class="flex items-center justify-between gap-3 py-3">
         <div class="min-w-0">
-          <dt class="text-gray-400">主页卡片悬停预览</dt>
+          <dt class="text-gray-400">卡片悬停预览</dt>
           <dd class="text-sm text-gray-500">鼠标停留后显示原图；关闭后不预览</dd>
         </div>
         <div class="flex shrink-0 items-center gap-2">
           <label class="flex items-center gap-1.5 text-sm text-gray-300">
             <input
               type="checkbox"
-              aria-label="启用主页卡片悬停预览"
+              aria-label="启用卡片悬停预览"
               class="h-4 w-4 accent-indigo-500"
-              :checked="homeCardHoverPreviewEnabled"
+              :checked="cardHoverPreviewEnabled"
               @change="onHoverPreviewEnabledChange"
             />
             启用
@@ -270,19 +270,19 @@ onMounted(loadDataDir);
           <input
             type="range"
             aria-label="悬停预览延迟"
-            :min="HOME_CARD_HOVER_PREVIEW_DELAY_LIMITS.min"
-            :max="HOME_CARD_HOVER_PREVIEW_DELAY_LIMITS.max"
-            :step="HOME_CARD_HOVER_PREVIEW_DELAY_LIMITS.step"
-            :value="homeCardHoverPreviewDelayMs"
-            :disabled="!homeCardHoverPreviewEnabled"
+            :min="CARD_HOVER_PREVIEW_DELAY_LIMITS.min"
+            :max="CARD_HOVER_PREVIEW_DELAY_LIMITS.max"
+            :step="CARD_HOVER_PREVIEW_DELAY_LIMITS.step"
+            :value="cardHoverPreviewDelayMs"
+            :disabled="!cardHoverPreviewEnabled"
             class="w-32 shrink-0 accent-blue-600 disabled:opacity-40"
             @input="onHoverPreviewDelayInput"
           />
           <span
             class="w-10 shrink-0 text-right text-sm tabular-nums"
-            :class="homeCardHoverPreviewEnabled ? 'text-gray-300' : 'text-gray-500'"
+            :class="cardHoverPreviewEnabled ? 'text-gray-300' : 'text-gray-500'"
           >
-            {{ (homeCardHoverPreviewDelayMs / 1000).toFixed(1) }}s
+            {{ (cardHoverPreviewDelayMs / 1000).toFixed(1) }}s
           </span>
         </div>
       </div>

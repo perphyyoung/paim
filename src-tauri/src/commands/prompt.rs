@@ -263,7 +263,7 @@ pub async fn get_prompt_thumbs(
     .await
 }
 
-/// 返回给定提示词**首图的图像 id**：{promptId: imageId}，供主页卡片悬停预览按 id 取原图。
+/// 返回给定提示词**首图的图像 id**：{promptId: imageId}，供卡片悬停预览按 id 取原图。
 /// 与 `get_prompt_thumbs` 同一条 SQL——首图 id 与卡片背景必然是同一张。
 #[tauri::command]
 #[specta::specta]

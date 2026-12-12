@@ -48,6 +48,8 @@ describe("collectPreferences", () => {
       homeCardInfoVisible: "0",
       homeCardHoverPreviewDelay: "1500",
       homeCardHoverPreviewEnabled: "0",
+      cardHoverPreviewDelay: "1500",
+      cardHoverPreviewEnabled: "0",
       "paim.blockSize": "50",
       "paim.search.regex.note": "1",
       "prompt.sortBy": "createdAt",
@@ -62,6 +64,8 @@ describe("collectPreferences", () => {
       homeCardInfoVisible: "0",
       homeCardHoverPreviewDelay: "1500",
       homeCardHoverPreviewEnabled: "0",
+      cardHoverPreviewDelay: "1500",
+      cardHoverPreviewEnabled: "0",
       "paim.blockSize": "50",
       "paim.search.regex.note": "1",
       "prompt.sortBy": "createdAt",
@@ -83,6 +87,8 @@ describe("isPreferenceKey", () => {
     // 悬停预览的开关与延迟随偏好导出（否则换机后静默丢失）
     expect(isPreferenceKey("homeCardHoverPreviewDelay")).toBe(true);
     expect(isPreferenceKey("homeCardHoverPreviewEnabled")).toBe(true);
+    expect(isPreferenceKey("cardHoverPreviewDelay")).toBe(true);
+    expect(isPreferenceKey("cardHoverPreviewEnabled")).toBe(true);
   });
 });
 

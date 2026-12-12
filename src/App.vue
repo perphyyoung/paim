@@ -14,7 +14,7 @@ import SimilarityIcon from "@/components/SimilarityIcon.vue";
 import StatsModal from "@/components/StatsModal.vue";
 import ToastHost from "@/components/ToastHost.vue";
 import { useToast } from "@/components/useToast";
-import HomeCardHoverPreviewLayer from "@/components/HomeCardHoverPreviewLayer.vue";
+import CardHoverPreviewLayer from "@/components/CardHoverPreviewLayer.vue";
 import { homeCardInfoVisible, toggleHomeCardInfo } from "@/utils/homeCardInfo";
 
 // 应用启动即应用持久化的全局字号缩放与字体家族
@@ -294,8 +294,8 @@ function reloadAll() {
 
     <ToastHost />
 
-    <!-- 主页卡片悬停原图预览（全局单例浮层，状态机见 utils/homeCardHoverPreview.ts） -->
-    <HomeCardHoverPreviewLayer />
+    <!-- 卡片悬停原图预览（全局单例浮层，状态机见 utils/cardHoverPreview.ts） -->
+    <CardHoverPreviewLayer />
 
     <StatsModal :open="statsOpen" @close="statsOpen = false" />
 
