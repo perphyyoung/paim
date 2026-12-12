@@ -375,19 +375,27 @@ function pickPrompt(id: string) {
             />
             <span v-else class="h-12 w-12 shrink-0 rounded bg-gray-700"></span>
             <div class="min-w-0">
+              <!-- 查询源用域色 chip 单独占第一行：图像蓝、提示词紫；文字本身仍可读，不只靠颜色 -->
+              <span
+                class="inline-flex rounded border px-1.5 py-0.5 text-xs font-medium"
+                :class="
+                  sourceKind === 'Image'
+                    ? 'border-blue-500/50 bg-blue-900/40 text-blue-300'
+                    : 'border-purple-400/50 bg-purple-600/25 text-white'
+                "
+              >
+                查询源：{{ sourceKind === "Image" ? "图像" : "提示词" }}
+              </span>
               <!-- 源文案：内容（提示词内容 / 图像的关联提示词内容）按多行渲染并裁到 3 行，文件名单行截断；
                    两者都挂 title，悬停可看全文 -->
               <p
-                class="text-sm font-semibold text-gray-100"
+                class="mt-0.5 text-sm font-semibold text-gray-100"
                 :class="
                   sourceTextKind === 'content' ? 'line-clamp-3 whitespace-pre-wrap' : 'truncate'
                 "
                 :title="sourceName"
               >
                 {{ sourceName ?? sourceId }}
-              </p>
-              <p class="truncate text-xs text-gray-500">
-                查询源：{{ sourceKind === "Image" ? "图像" : "提示词" }}
               </p>
             </div>
           </div>
