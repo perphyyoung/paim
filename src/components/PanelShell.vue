@@ -9,6 +9,7 @@
  * 的块，请让面板自身定高（内容区自滚），否则会表现为「打开后底部跳一下」
  * （反例与修法见 SimilaritySettingsView 的定高说明）。
  */
+import CloseButton from "@/components/CloseButton.vue";
 import { ModalZ } from "@/utils/modalZ";
 
 defineProps<{
@@ -42,14 +43,7 @@ defineEmits<{ close: [] }>();
         :aria-label="label"
       >
         <slot />
-        <button
-          type="button"
-          class="absolute -top-2 -right-2 flex h-7 w-7 items-center justify-center rounded-full bg-gray-600 text-white hover:bg-gray-500"
-          title="关闭"
-          @click="$emit('close')"
-        >
-          ✕
-        </button>
+        <CloseButton class="absolute right-3 top-3 z-10 h-7 w-7" @click="$emit('close')" />
       </div>
     </div>
   </Teleport>

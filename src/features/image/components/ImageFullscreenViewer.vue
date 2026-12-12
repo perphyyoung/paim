@@ -15,6 +15,7 @@
 import { computed, onMounted, onUnmounted, ref, watch } from "vue";
 import type { ImageFullscreenItem } from "@/bindings";
 import NavAndIndex from "@/components/NavAndIndex.vue";
+import CloseButton from "@/components/CloseButton.vue";
 import TagChip from "@/components/TagChip.vue";
 import { formatSize } from "@/utils/formatSize";
 
@@ -200,15 +201,7 @@ function onWheel(e: WheelEvent) {
       aria-label="在图像详情页打开"
       @click="current && emit('openDetail', current.id)"
     ></button>
-    <button
-      type="button"
-      class="absolute top-3 right-3 z-20 text-lg"
-      :class="VIEWER_BTN"
-      title="关闭"
-      @click="emit('close')"
-    >
-      ✕
-    </button>
+    <CloseButton class="absolute right-3 top-3 z-20 text-lg" @click="emit('close')" />
 
     <div
       class="flex h-full w-full items-center justify-center overflow-hidden"

@@ -4,6 +4,7 @@ import { nextTick, ref, watch } from "vue";
 import { absolutePathToAssetUrl } from "@/utils/assetUrl";
 import { commands } from "@/bindings";
 import { useToast } from "@/components/useToast";
+import CloseButton from "@/components/CloseButton.vue";
 import { usePromptNormalize } from "@/composables/usePromptNormalize";
 import { ModalZ } from "@/utils/modalZ";
 
@@ -103,13 +104,7 @@ async function doCreate() {
       >
         <div class="flex items-center justify-between border-b px-4 py-3 border-gray-700">
           <h3 class="text-base font-semibold text-gray-100">新建提示词</h3>
-          <button
-            type="button"
-            class="rounded px-2 py-1 text-gray-500 hover:bg-gray-700"
-            @click="emit('close')"
-          >
-            ✕
-          </button>
+          <CloseButton @click="emit('close')" />
         </div>
 
         <div class="flex-1 overflow-auto px-4 py-4">

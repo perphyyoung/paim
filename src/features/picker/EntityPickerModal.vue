@@ -4,6 +4,7 @@
  * 只管弹窗、筛选栏、网格、选中态和底部操作；数据加载与确认语义由调用方保留。
  */
 import SearchableSelect from "@/components/SearchableSelect.vue";
+import CloseButton from "@/components/CloseButton.vue";
 import SortGroup from "@/components/SortGroup.vue";
 import { ModalZ } from "@/utils/modalZ";
 import type { PickerTab, PickerView } from "./types";
@@ -112,14 +113,7 @@ const active = () => props.tabs.find((tab) => tab.key === props.activeTab) ?? pr
             />
           </fieldset>
 
-          <button
-            type="button"
-            class="shrink-0 rounded px-2 py-1 text-gray-400 hover:bg-gray-700"
-            title="关闭"
-            @click="emit('close')"
-          >
-            ✕
-          </button>
+          <CloseButton class="shrink-0" @click="emit('close')" />
         </div>
 
         <div class="min-h-0 flex-1 overflow-auto p-4">

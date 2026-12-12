@@ -3,6 +3,7 @@
 // 方形卡片网格(VirtualGrid + CustomScrollBar) + 空状态。
 // 卡片本体由插槽渲染；批量与单项操作的确认弹窗由父级处理。
 import { computed } from "vue";
+import CloseButton from "@/components/CloseButton.vue";
 import CustomScrollBar from "@/components/CustomScrollBar.vue";
 import VirtualGrid from "@/components/VirtualGrid.vue";
 import { useGridScrollSync } from "@/components/useGridScrollSync";
@@ -72,23 +73,7 @@ const canOperate = computed(() => props.items.length > 0);
           >
             清空回收站
           </button>
-          <button
-            type="button"
-            title="关闭"
-            class="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg transition-colors text-gray-400 hover:bg-gray-700"
-            @click="emit('close')"
-          >
-            <svg
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="2"
-              class="h-4 w-4"
-              aria-hidden="true"
-            >
-              <path stroke-linecap="round" stroke-linejoin="round" d="M18 6 6 18M6 6l12 12" />
-            </svg>
-          </button>
+          <CloseButton class="h-9 w-9 shrink-0" @click="emit('close')" />
         </div>
 
         <!-- 空状态 -->

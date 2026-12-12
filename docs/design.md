@@ -99,6 +99,13 @@
 - 文字操作保持红字常态（清除类动作需要静止可见），hover 只加深底色 / 提亮文字。
 - 新增删除入口先归类，再按对应行取 class；不要混用（例如把批量删除改成「灰 → hover 红」）。
 
+### 关闭控件（`CloseButton`）
+
+- 弹窗 / 面板右上 ✕ 统一用 `CloseButton`：无边框、无底色，常驻灰字 `text-gray-400`，hover 灰底；只通过 class 透传定位与尺寸。
+- 统一 `title="关闭"` / `aria-label="关闭"`；上下文按钮用 `label` / `aria-label` 覆盖可访问名；保留 `focus-visible` 焦点环，禁用态 cursor + 透明度，不响应点击。
+- 适用范围：详情 / 相似结果 / 设置面板 / 统计 / 回收站 / 标签管理 / 实体选择 / 上传 / 新建 / 合并 / 全屏查看 / 笔记图像高度面板。搜索框清除、最近搜索清除、条目移除 / 标签 ✕ 不属于关闭控件，保持各自样式。
+- PanelShell（通用设置 / 相似度设置 / 帮助）的关闭钮位于面板内右上角 `right-3 top-3 z-10`，不放到面板外；其他弹窗沿用各自头部内的关闭位置。
+
 ### 批量操作栏（`BatchActionBar`）
 
 - 用 `role="toolbar"` + `aria-label="批量操作"`，内部按「选择操作 / 常规操作 / 危险操作 / 退出」分成 `role="group"`，组间用 `role="separator" aria-orientation="vertical"` 分隔；容器保留 `focusgroup="toolbar wrap"`，不支持的 WebView 用 roving tabindex 退回。

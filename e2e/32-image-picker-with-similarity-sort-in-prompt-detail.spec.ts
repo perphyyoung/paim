@@ -214,6 +214,8 @@ test("嵌套提示词详情：图像选择界面应开在嵌套层之上", async
     { kind: "Prompt", id: sourcePromptId, values: [1, 0] },
     { kind: "Prompt", id: otherPromptId, values: [1, 0] },
   ]);
+  // 命令缝直接写库，不经过 UI 刷新；重载让卡片投影带上新 has_vec，入口才可点
+  await page.reload();
 
   const imgDetail = await openImageDetail(page, source);
   const modal = await openSimilarSearchFromImageDetail(page, imgDetail);

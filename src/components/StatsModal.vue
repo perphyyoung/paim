@@ -5,6 +5,7 @@
  */
 import { computed, nextTick, ref, watch } from "vue";
 import { commands, type Statistics } from "@/bindings";
+import CloseButton from "@/components/CloseButton.vue";
 import { ModalZ } from "@/utils/modalZ";
 
 const props = defineProps<{ open: boolean }>();
@@ -13,7 +14,7 @@ const emit = defineEmits<{ (e: "close"): void }>();
 const stats = ref<Statistics | null>(null);
 const loading = ref(false);
 const error = ref("");
-const closeButtonEl = ref<HTMLButtonElement | null>(null);
+const closeButtonEl = ref<InstanceType<typeof CloseButton> | null>(null);
 let previouslyFocused: HTMLElement | null = null;
 
 // 每次打开都重新拉取，保证数字与当前数据一致（与 pm renderStatistics 行为一致）
@@ -129,26 +130,11 @@ const activeSummary = computed(() => {
             </h2>
             <p class="mt-1 text-xs text-gray-400">每次打开实时读取，不缓存统计结果</p>
           </div>
-          <button
+          <CloseButton
             ref="closeButtonEl"
-            type="button"
-            title="关闭"
-            aria-label="关闭"
-            class="stats-close flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-gray-400 transition-colors hover:bg-gray-700 hover:text-gray-200 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-400"
+            class="stats-close h-8 w-8 shrink-0"
             @click="emit('close')"
-          >
-            <svg
-              xmlns="http://www.w3.org/2000/svg"
-              class="h-4 w-4"
-              fill="none"
-              viewBox="0 0 24 24"
-              stroke="currentColor"
-              stroke-width="2"
-              aria-hidden="true"
-            >
-              <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
-            </svg>
-          </button>
+          />
         </header>
 
         <p v-if="error" role="alert" class="px-5 py-6 text-sm text-red-400">

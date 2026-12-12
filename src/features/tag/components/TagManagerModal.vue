@@ -2,6 +2,7 @@
 import { computed, nextTick, ref, watch } from "vue";
 import { commands, type TagData, type TagGroup, type TagItem, type TrashedTag } from "@/bindings";
 import { useToast } from "@/components/useToast";
+import CloseButton from "@/components/CloseButton.vue";
 import ContextMenu from "@/components/ContextMenu.vue";
 import InlineDialog from "@/components/InlineDialog.vue";
 import SortGroup from "@/components/SortGroup.vue";
@@ -736,24 +737,7 @@ function refresh() {
         <!-- 头部 -->
         <div class="flex shrink-0 items-center justify-between border-b px-4 py-3 border-gray-700">
           <h2 class="text-sm font-semibold text-gray-100">{{ domainLabel }}标签管理</h2>
-          <button
-            type="button"
-            title="关闭"
-            class="rounded p-1 text-gray-400 transition-colors hover:text-gray-600 hover:bg-gray-700"
-            @click="emit('close')"
-          >
-            <svg
-              width="18"
-              height="18"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="2"
-            >
-              <line x1="18" y1="6" x2="6" y2="18" />
-              <line x1="6" y1="6" x2="18" y2="18" />
-            </svg>
-          </button>
+          <CloseButton @click="emit('close')" />
         </div>
 
         <!-- 工具栏 -->

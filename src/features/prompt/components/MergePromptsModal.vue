@@ -9,6 +9,7 @@ import { commands, type MergePromptsPreview } from "@/bindings";
 import { commonText, diffTokens, type DiffToken } from "@/features/prompt/promptDiff";
 import { resolveThumbUrls } from "@/utils/thumbUrls";
 import ConfirmDialog from "@/components/ConfirmDialog.vue";
+import CloseButton from "@/components/CloseButton.vue";
 import { useConfirm } from "@/components/useConfirm";
 import MergePromptImagePreview from "@/components/MergePromptImagePreview.vue";
 import { ModalZ } from "@/utils/modalZ";
@@ -203,14 +204,7 @@ function doMerge() {
       >
         <div class="flex items-center justify-between border-b px-4 py-3 border-gray-700">
           <h3 class="text-base font-semibold text-gray-100">合并提示词</h3>
-          <button
-            type="button"
-            class="rounded px-2 py-1 text-gray-500 hover:bg-gray-700"
-            :disabled="saving"
-            @click="emit('close')"
-          >
-            ✕
-          </button>
+          <CloseButton :disabled="saving" @click="emit('close')" />
         </div>
 
         <div class="flex min-h-0 flex-1 flex-col px-4 py-4">

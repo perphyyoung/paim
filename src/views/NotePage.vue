@@ -25,6 +25,7 @@ import {
 } from "@/bindings";
 import BatchActionBar from "@/components/BatchActionBar.vue";
 import ConfirmDialog from "@/components/ConfirmDialog.vue";
+import CloseButton from "@/components/CloseButton.vue";
 import MediaCard from "@/components/MediaCard.vue";
 import NestedDetailSlots from "@/components/NestedDetailSlots.vue";
 import SortGroup from "@/components/SortGroup.vue";
@@ -1760,15 +1761,11 @@ onUnmounted(() => {
         >
           重置为默认
         </button>
-        <button
-          type="button"
-          class="flex h-6 w-6 items-center justify-center rounded text-gray-400 hover:bg-gray-700 hover:text-gray-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+        <CloseButton
+          class="h-6 w-6"
           aria-label="关闭图像高度面板"
-          title="关闭"
           @click="imageHeightPanel = null"
-        >
-          ✕
-        </button>
+        />
       </div>
       <div class="mt-2 flex items-center gap-2">
         <input

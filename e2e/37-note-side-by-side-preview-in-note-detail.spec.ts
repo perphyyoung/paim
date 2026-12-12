@@ -85,6 +85,11 @@ test("笔记左右对照预览与自动保存", async ({ page }) => {
     "placeholder",
     /最多显示 \d+ 处/,
   );
+  // 打开搜索面板会自动展开最近搜索；Esc 先关这层浮层，再关 dialog
+  const recentPanel = page.getByRole("group", { name: "最近搜索", exact: true });
+  await expect(recentPanel).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(recentPanel).toBeHidden();
   await page.keyboard.press("Escape");
   await expect(searchPanel).toBeHidden();
 

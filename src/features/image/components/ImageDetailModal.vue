@@ -13,6 +13,7 @@ import { ensureTagCandidates, tagCandidates } from "@/features/tag/useTagCandida
 import { useConfirm } from "@/components/useConfirm";
 import { useDetailSnapshot } from "@/components/useDetailSnapshot";
 import { useDetailSearch } from "@/composables/useDetailSearch";
+import CloseButton from "@/components/CloseButton.vue";
 import { useNestedDetails } from "@/composables/useNestedDetails";
 import { usePromptNormalize } from "@/composables/usePromptNormalize";
 import HighlightText from "@/components/HighlightText.vue";
@@ -925,14 +926,7 @@ const fmtLocal = formatLocalTime;
               </button>
             </div>
             <div class="flex items-center">
-              <button
-                type="button"
-                class="rounded px-2 py-1 text-gray-400 hover:bg-gray-700"
-                title="关闭"
-                @click="close"
-              >
-                ✕
-              </button>
+              <CloseButton @click="close" />
             </div>
           </div>
 

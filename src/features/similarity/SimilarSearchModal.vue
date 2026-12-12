@@ -14,6 +14,7 @@ import { computed, onUnmounted, ref, watch } from "vue";
 import { commands, type ImageCard, type PromptCard } from "@/bindings";
 import { resolveThumbUrls } from "@/utils/thumbUrls";
 import VirtualGrid from "@/components/VirtualGrid.vue";
+import CloseButton from "@/components/CloseButton.vue";
 import CustomScrollBar from "@/components/CustomScrollBar.vue";
 import { useGridScrollSync } from "@/components/useGridScrollSync";
 import MergePromptsModal from "@/features/prompt/components/MergePromptsModal.vue";
@@ -400,15 +401,7 @@ function pickPrompt(id: string) {
             </div>
           </div>
           <div class="flex shrink-0 flex-col items-end gap-1">
-            <button
-              type="button"
-              class="h-7 w-7 rounded border leading-none text-gray-300 transition-colors border-gray-600 hover:bg-gray-700"
-              title="关闭"
-              aria-label="关闭"
-              @click="emit('close')"
-            >
-              ×
-            </button>
+            <CloseButton class="h-7 w-7" @click="emit('close')" />
             <SimilarSearchHelpPopover @open="helpOpen = true" @close="helpOpen = false" />
           </div>
         </div>
