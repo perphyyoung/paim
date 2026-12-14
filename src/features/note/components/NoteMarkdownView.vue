@@ -426,6 +426,9 @@ function onClick(event: MouseEvent) {
   font-size: var(--fs-13);
   line-height: 1.75;
   overflow-wrap: anywhere;
+  /* 固定为容器高度：否则长内容撑开的 block 会被 WebView2 算进 html.scrollHeight，
+     在整页右侧多出一条滚动条；滚动交给父级 overflow-y-auto 容器。 */
+  height: 100%;
 }
 
 .note-md > :first-child {

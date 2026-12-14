@@ -135,3 +135,25 @@ test("源码区行操作快捷键：Alt+↑/↓ 移动、Ctrl+D 删除、可撤�
   await page.keyboard.press("Alt+ArrowUp");
   await expect(editor).toHaveValue("甲\n乙\n丙");
 });
+
+test("长笔记不撑出整页滚动条", async ({ page }) => {
+  const title = `e2e 长笔记滚动 ${Date.now()}`;
+  const content = Array.from({ length: 60 }, (_, i) => `第 ${i + 1} 行填充文本`).join("\n");
+  await gotoNotesPage(page);
+  await createNoteViaUI(page, title, content);
+
+  const preview = page.getByRole("region", { name: "Markdown 预览", exact: true });
+  await expect(preview).toBeVisible();
+
+  // 内容超一屏：html 不应整页滚动（最右侧那条），预览容器仍自己内部滚动。
+  const metrics = await page.evaluate(() => {
+    const de = document.documentElement;
+    const el = document.querySelector("[data-note-preview]")!;
+    return {
+      htmlScroll: de.scrollHeight - de.clientHeight,
+      previewScroll: el.scrollHeight - el.clientHeight,
+    };
+  });
+  expect(metrics.htmlScroll).toBe(0);
+  expect(metrics.previewScroll).toBeGreaterThan(0);
+});
