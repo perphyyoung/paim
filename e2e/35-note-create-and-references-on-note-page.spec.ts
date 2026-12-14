@@ -358,4 +358,15 @@ test("重复引用显示第几次/共几次角标", async ({ page, app }) => {
   await expect(navIndexInput(viewer)).toHaveValue("3");
   await closeFullscreenViewer(app, viewer);
   e2eLog.info("[step] 笔记图像双击进全屏，快照为正文图像顺序（含重复），按位置翻页");
+
+  // 源码高亮层按物理行分行，data-line 从 1 递增（软换行不增号，空行也占一行）。
+  const sourceLines = page.locator("[data-note-source-highlight] .note-source-line");
+  const physicalLines = (await page.getByLabel("笔记内容", { exact: true }).inputValue()).split(
+    "\n",
+  );
+  await expect(sourceLines).toHaveCount(physicalLines.length);
+  expect(
+    await sourceLines.evaluateAll((els) => els.map((el) => el.getAttribute("data-line"))),
+  ).toEqual(physicalLines.map((_, i) => String(i + 1)));
+  e2eLog.info("[step] 源码区显示物理行号，按 \\n 计数、空行占号");
 });

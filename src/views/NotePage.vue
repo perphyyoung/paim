@@ -1916,7 +1916,8 @@ onUnmounted(() => {
   box-sizing: border-box;
   margin: 0;
   border: 0;
-  padding: 1rem;
+  /* 左侧留 gutter 给物理行号；两层 padding 一致，软换行位置才与 textarea 对齐 */
+  padding: 1rem 1rem 1rem 3.25rem;
   font-family: inherit;
   font-size: var(--fs-13);
   font-weight: 400;
@@ -1939,6 +1940,23 @@ onUnmounted(() => {
   background: transparent;
   pointer-events: none;
   scrollbar-color: transparent transparent;
+}
+
+/* 每个物理行是独立 block；软换行只增高本行，行号按 data-line（\n 计数）不增。 */
+.note-source-highlight :deep(.note-source-line) {
+  display: block;
+  position: relative;
+  min-height: 1.75em;
+}
+
+.note-source-highlight :deep(.note-source-line)::before {
+  content: attr(data-line);
+  position: absolute;
+  left: -2.25rem;
+  inline-size: 2rem;
+  text-align: right;
+  color: #6b7280;
+  user-select: none;
 }
 
 .note-source-input {

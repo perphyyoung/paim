@@ -38,20 +38,35 @@ function findNextRef(content: string, from: number): { start: number; token: Not
   return null;
 }
 
-export function buildNoteSourceHtml(content: string): string {
+/** 单物理行内的引用着色；引用不含换行，逐行扫描与整段扫描等价。 */
+function highlightLine(line: string): string {
   let result = "";
   let cursor = 0;
-  while (cursor < content.length) {
-    const next = findNextRef(content, cursor);
+  while (cursor < line.length) {
+    const next = findNextRef(line, cursor);
     if (!next) {
-      result += escapeHtml(content.slice(cursor));
+      result += escapeHtml(line.slice(cursor));
       break;
     }
-    result += escapeHtml(content.slice(cursor, next.start));
+    result += escapeHtml(line.slice(cursor, next.start));
 
     const kind = next.token.status === "valid" ? next.token.kind : "invalid";
     result += `<span class="note-source-ref note-source-ref-${kind}">${escapeHtml(next.token.raw)}</span>`;
     cursor = next.token.end;
   }
-  return `${result}\n`;
+  return result;
+}
+
+/**
+ * 渲染源码高亮层：按物理行（\n）切成独立 block，每行带 data-line 行号。
+ * 软换行只增高该行、不新增行号；末尾 \n 切出的空行正好对应 textarea 的末尾空行。
+ */
+export function buildNoteSourceHtml(content: string): string {
+  return content
+    .split("\n")
+    .map((line, index) => {
+      const n = index + 1;
+      return `<span class="note-source-line" data-line="${n}">${highlightLine(line)}</span>`;
+    })
+    .join("");
 }

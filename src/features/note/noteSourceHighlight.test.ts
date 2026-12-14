@@ -30,14 +30,23 @@ describe("buildNoteSourceHtml", () => {
     expect(html).toContain(`>${badRef}</span>`);
     expect(html).not.toContain("note-source-ref-mark");
     expect(html).not.toContain(">!</span>");
-    expect(html).toContain("</span> tail\n");
+    expect(html).toContain("</span> tail</span>");
   });
 
-  it("高亮文本与源码逐字一致", () => {
+  it("高亮文本与源码逐字一致（按物理行拼回）", () => {
     const source =
       "开头\n\n[[paim:image:img_bad] [[paim:image:img_good]]\n\n[[paim:image:img_rzhom]] tail";
     const html = buildNoteSourceHtml(source);
-    expect(html.replace(/<[^>]*>/g, "")).toBe(`${source}\n`);
+    const lines = html
+      .split(/<span class="note-source-line"[^>]*>/)
+      .slice(1)
+      .map((part) => part.replace(/<\/span>$/, "").replace(/<[^>]*>/g, ""));
+    expect(lines.join("\n")).toBe(source);
+  });
+
+  it("每行带物理行号 data-line，空行也占一行", () => {
+    const html = buildNoteSourceHtml("第一行\n\n第三行");
+    expect(Array.from(html.matchAll(/data-line="(\d+)"/g), (m) => m[1])).toEqual(["1", "2", "3"]);
   });
 
   it("转义普通文本中的 HTML", () => {
