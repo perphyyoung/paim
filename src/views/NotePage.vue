@@ -865,6 +865,23 @@ function openImage(id: string) {
   void nested.openNested("image", id, noteRefOrder("image"));
 }
 
+/// 双击预览图像进全屏：以正文图像引用顺序为快照（保留重复），起始位置用双击那张的 occurrence。
+/// src 留空由查看器按 id 惰性解析，与详情弹窗 openFullscreen 同口径；不经详情弹窗。
+async function openImageFullscreenFromNote(payload: { id: string; index: number }) {
+  const order = noteRefOrder("image");
+  const items = order.map((id) => ({
+    id,
+    src: "",
+    name: imageRefs.value[id]?.file_name ?? null,
+    tags: null,
+  }));
+  try {
+    await commands.openImageFullscreen({ items, index: payload.index });
+  } catch (e) {
+    showToast(`打开全屏查看失败：${e}`, "error");
+  }
+}
+
 function openPrompt(id: string) {
   void nested.openNested("prompt", id, noteRefOrder("prompt"));
 }
@@ -1616,6 +1633,7 @@ onUnmounted(() => {
                     reorderable
                     source-linked
                     @open-image="openImage"
+                    @open-fullscreen="openImageFullscreenFromNote"
                     @open-prompt="openPrompt"
                     @resize-image="openImageHeightPanel"
                     @reorder-ref="onReorderRef"
@@ -1658,6 +1676,7 @@ onUnmounted(() => {
                   :prompts="promptRefs"
                   reorderable
                   @open-image="openImage"
+                  @open-fullscreen="openImageFullscreenFromNote"
                   @open-prompt="openPrompt"
                   @resize-image="openImageHeightPanel"
                   @reorder-ref="onReorderRef"
@@ -1681,6 +1700,7 @@ onUnmounted(() => {
                   :images="imageRefs"
                   :prompts="promptRefs"
                   @open-image="openImage"
+                  @open-fullscreen="openImageFullscreenFromNote"
                   @open-prompt="openPrompt"
                   @resize-image="openImageHeightPanel"
                   @missing="onMissing"

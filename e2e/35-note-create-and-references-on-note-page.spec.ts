@@ -6,10 +6,13 @@ import path from "node:path";
 import { expect } from "@playwright/test";
 import {
   closeDetail,
+  closeFullscreenViewer,
   createNoteViaUI,
   findPromptIdByContent,
   gotoNotesPage,
   invokeCommand,
+  navIndexInput,
+  openFullscreenViewer,
   openNoteRow,
   seedSimilarityVectors,
   test,
@@ -347,4 +350,12 @@ test("重复引用显示第几次/共几次角标", async ({ page, app }) => {
   await expect(promptDetail).toBeVisible();
   e2eLog.info("[step] 提示词详情同样能打开结果页（sourceKind 取 state 动态值）");
   await closeDetail(promptDetail);
+
+  // 双击预览里的第 2 张图：以正文全部图像为快照（3 张，含重复），开场停在第 2 位。
+  const viewer = await openFullscreenViewer(app, preview, 1);
+  await expect(navIndexInput(viewer)).toHaveValue("2");
+  await viewer.getByTitle("下一个", { exact: true }).click();
+  await expect(navIndexInput(viewer)).toHaveValue("3");
+  await closeFullscreenViewer(app, viewer);
+  e2eLog.info("[step] 笔记图像双击进全屏，快照为正文图像顺序（含重复），按位置翻页");
 });

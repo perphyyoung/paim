@@ -21,6 +21,7 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   (e: "open-image", id: string): void;
+  (e: "open-fullscreen", payload: { id: string; index: number }): void;
   (e: "open-prompt", id: string): void;
   (e: "resize-image", request: NoteImageResizeRequest): void;
   (e: "reorder-ref", payload: { from: number; to: number }): void;
@@ -348,6 +349,20 @@ function onClick(event: MouseEvent) {
   const target = event.target as HTMLElement | null;
   if (!target) return;
   if (target.closest("[data-note-ref-drag]")) return;
+  // 双击图像本体：直接进全屏，快照由父级按正文图像顺序构造（含重复）。
+  // 只认 img.note-image —— 右上角按钮 / 拖拽柄各有单击行为，不被双击接管。
+  if (event.detail === 2 && target.closest("img.note-image")) {
+    const card = target.closest<HTMLElement>("[data-note-ref-index]");
+    const openButton = card?.querySelector<HTMLElement>("[data-note-open-image]");
+    const resizeButton = card?.querySelector<HTMLElement>("[data-note-resize-image]");
+    if (openButton) {
+      emit("open-fullscreen", {
+        id: openButton.dataset.noteOpenImage ?? "",
+        index: Number(resizeButton?.dataset.noteImageIndex ?? "0"),
+      });
+      return;
+    }
+  }
   const locateButton = target.closest<HTMLElement>("[data-note-locate-ref]");
   if (locateButton) {
     locateSource(
