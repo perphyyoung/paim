@@ -41,6 +41,7 @@ import NoteReferencePicker from "@/features/note/components/NoteReferencePicker.
 import NoteSearchPanel from "@/features/note/components/NoteSearchPanel.vue";
 import SimilarSearchModal from "@/features/similarity/SimilarSearchModal.vue";
 import { buildNoteSourceHtml } from "@/features/note/noteSourceHighlight";
+import { caretLine, deleteLines, moveLines, selectionLines } from "@/features/note/noteLineOps";
 import { findTextRanges, type NoteSearchJumpPayload } from "@/features/note/noteSearchHighlight";
 import {
   findPreviewHitRange,
@@ -708,6 +709,69 @@ function scrollTextareaToCaret(textarea: HTMLTextAreaElement, caret: number): vo
   const cssLineHeight = Number.parseFloat(getComputedStyle(textarea).lineHeight);
   const lineHeight = Number.isFinite(cssLineHeight) ? cssLineHeight : 22;
   textarea.scrollTop = Math.max(0, line * lineHeight + lineHeight + 16 - textarea.clientHeight);
+}
+
+/**
+ * 源码区行操作（对齐 dnote）：Ctrl/Cmd+D 删当前行、Alt+↑/↓ 上下移动当前行。
+ * 只认 textarea 焦点；判定用 e.code；组字中放行（IME 确认键不是命令）。两键都进撤销栈。
+ */
+function onSourceLineKeydown(e: KeyboardEvent): void {
+  if (e.isComposing || e.keyCode === 229) return;
+  const textarea = textareaEl.value;
+  if (!textarea || !editing.value || e.target !== textarea) return;
+
+  const isDelete = (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.code === "KeyD";
+  const isMove =
+    e.altKey &&
+    !e.ctrlKey &&
+    !e.metaKey &&
+    !e.shiftKey &&
+    (e.code === "ArrowUp" || e.code === "ArrowDown");
+  if (!isDelete && !isMove) return;
+  if (shortcutOverlayGuard(e) !== "run") return;
+  e.preventDefault();
+  e.stopPropagation();
+
+  const text = textarea.value;
+  const selStart = textarea.selectionStart ?? 0;
+  const selEnd = textarea.selectionEnd ?? 0;
+  const range = selectionLines(text, selStart, selEnd);
+
+  if (isDelete) {
+    const line = range?.first ?? caretLine(text, selStart).index;
+    const { start, end, caret } = deleteLines(text, line, range?.last ?? line);
+    const next = `${text.slice(0, start)}${text.slice(end)}`;
+    if (next === text) return;
+    setDraftWithHistory(next, { field: "content", start: caret, end: caret });
+    void nextTick(() => {
+      textarea.focus({ preventScroll: true });
+      textarea.setSelectionRange(caret, caret);
+      scrollTextareaToCaret(textarea, caret);
+    });
+    return;
+  }
+
+  const delta = e.code === "ArrowUp" ? -1 : 1;
+  const parts = text.split("\n");
+  const first = range?.first ?? caretLine(text, selStart).index;
+  const last = range?.last ?? first;
+  const moved = moveLines(parts, first, last, delta);
+  if (moved === null) return; // 顶到首 / 底：已 preventDefault，挡平台窗口级操作
+  // 选区按「相邻行 + 其换行」平移（换行跟着那一行一起被搬走）
+  const neighbourLength = delta < 0 ? parts[first - 1].length + 1 : parts[last + 1].length + 1;
+  const shift = delta < 0 ? -neighbourLength : neighbourLength;
+  const nextStart = selStart + shift;
+  const nextEnd = selEnd + shift;
+  setDraftWithHistory(moved.join("\n"), {
+    field: "content",
+    start: nextStart,
+    end: nextEnd,
+  });
+  void nextTick(() => {
+    textarea.focus({ preventScroll: true });
+    textarea.setSelectionRange(nextStart, nextEnd);
+    scrollTextareaToCaret(textarea, nextEnd);
+  });
 }
 
 function findInsertedCard(
@@ -1616,6 +1680,7 @@ onUnmounted(() => {
                     placeholder="Markdown 正文；用「添加引用」插入图像 / 提示词"
                     aria-label="笔记内容"
                     @scroll="onSourceScroll"
+                    @keydown="onSourceLineKeydown"
                   ></textarea>
                 </div>
                 <div
@@ -1658,6 +1723,7 @@ onUnmounted(() => {
                   placeholder="Markdown 正文；用「添加引用」插入图像 / 提示词"
                   aria-label="笔记内容"
                   @scroll="onSourceScroll"
+                  @keydown="onSourceLineKeydown"
                 ></textarea>
               </div>
 

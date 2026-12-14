@@ -88,3 +88,50 @@ test("笔记编辑视图按条目持久化", async ({ page }) => {
     (await invokeCommand<NoteDetailForAssert>(page, "get_note", { id: secondId })).note.edit_view,
   ).toBe("edit");
 });
+
+test("源码区行操作快捷键：Alt+↑/↓ 移动、Ctrl+D 删除、可撤销、边界不动", async ({ page }) => {
+  const title = `e2e 行操作 ${Date.now()}`;
+  await gotoNotesPage(page);
+  await createNoteViaUI(page, title, "甲\n乙\n丙");
+
+  const viewGroup = page.getByRole("group", { name: "编辑视图", exact: true });
+  await viewGroup.getByRole("button", { name: "源码", exact: true }).click();
+  const editor = page.getByLabel("笔记内容", { exact: true });
+  await expect(editor).toBeVisible();
+
+  // 光标在第 2 行「乙」：Alt+↓ 把「乙」与「丙」交换。
+  await editor.click();
+  await editor.evaluate((el: HTMLTextAreaElement) => {
+    const at = el.value.indexOf("乙") + 1;
+    el.setSelectionRange(at, at);
+  });
+  await page.keyboard.press("Alt+ArrowDown");
+  await expect(editor).toHaveValue("甲\n丙\n乙");
+
+  // 撤销恢复（行操作走 setDraftWithHistory，进 noteHistory）。
+  await page.keyboard.press("Control+z");
+  await expect(editor).toHaveValue("甲\n乙\n丙");
+
+  // Ctrl+D 删掉光标所在行「乙」。
+  await editor.evaluate((el: HTMLTextAreaElement) => {
+    const at = el.value.indexOf("乙") + 1;
+    el.setSelectionRange(at, at);
+  });
+  await page.keyboard.press("Control+d");
+  await expect(editor).toHaveValue("甲\n丙");
+  await page.keyboard.press("Control+z");
+  await expect(editor).toHaveValue("甲\n乙\n丙");
+
+  // 边界：末行再 Alt+↓ 不动；首行 Alt+↑ 不动。
+  await editor.evaluate((el: HTMLTextAreaElement) => {
+    const at = el.value.indexOf("丙") + 1;
+    el.setSelectionRange(at, at);
+  });
+  await page.keyboard.press("Alt+ArrowDown");
+  await expect(editor).toHaveValue("甲\n乙\n丙");
+  await editor.evaluate((el: HTMLTextAreaElement) => {
+    el.setSelectionRange(0, 0);
+  });
+  await page.keyboard.press("Alt+ArrowUp");
+  await expect(editor).toHaveValue("甲\n乙\n丙");
+});

@@ -71,6 +71,13 @@ const SHORTCUTS: KeyboardGroup[] = [
     ],
   },
   {
+    title: "笔记源码编辑",
+    rows: [
+      { keys: ["Alt+↑", "Alt+↓"], meaning: "源码区把光标所在行上移 / 下移一行" },
+      { keys: ["Ctrl+D"], meaning: "源码区删除光标所在行" },
+    ],
+  },
+  {
     title: "全屏查看器",
     rows: [{ keys: ["←", "→", "Home", "End"], meaning: "切换图像：上一张 / 下一张、首张 / 末张" }],
   },

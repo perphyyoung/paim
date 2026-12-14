@@ -444,6 +444,7 @@ showToast(message, type?, duration?); // type 默认 "info"；duration 缺省按
 - 坏引用占位符只识别 `paim:image` / `paim:prompt` 两类候选，统一扫描器按中括号数量、id、`?h=` 给出错误原因；其他形式当普通文本。合法判定必须 anchored，避免同一行后面的合法引用把前面的坏引用误判为合法。预览与源码统一用红色底 + 红色波浪下划线，不共存橙色虚线 / `!` 标记；预览 chip 用 `title` 显示具体原因。语法合法但目标丢失仍用现有「已删除」口径。渲染器最外层异常兜底为纯文本提示，不让整篇预览崩溃。
 - 源码区的 `[[paim:...]]` 占位符使用透明 textarea + `aria-hidden` 高亮层：图像蓝、提示词紫、坏引用红底与波浪下划线。高亮层不插入任何额外字符，也不给 placeholder span 加 padding / border / margin；两层共享字体、padding、line-height、换行规则与滚动条占位并同步滚动，避免视觉错位。textarea 仍是唯一可聚焦、可编辑、可被读屏读取的控件。
 - 源码 / 分栏左侧显示**物理行号**（按 `\n` 计数）：高亮层把源码切成独立 block 行，每行带 `data-line`，行号由 `::before` 生成（`aria-hidden` 层内，不进读屏）；软换行只增高该行、不新增行号，空行占号。两层左侧同留 gutter，保证 textarea 光标与高亮文字对齐。
+- 源码区行操作快捷键对齐 dnote：`Alt+↑/↓` 移动光标所在行（多行选区整块移动）、`Ctrl/Cmd+D` 删除光标所在行；行按 `\n` 切分，纯计算移植自 dnote 的 `noteLineOps.ts`，选区终点落在行首时那行不算选中。判定用 `e.code`、组字中放行（`isComposing || keyCode===229`），经 `setDraftWithHistory` 进撤销栈，顶 / 底边界拦下但不改文本。
 - 列表行 hover / 选中 / 焦点反馈保持一致；选中态同时用底色、左侧 2px 蓝条和 `aria-current`，不只靠颜色。
 - 交互过渡控制在 120ms；`prefers-reduced-motion: reduce` 下取消缩放与位移。
 
