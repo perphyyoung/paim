@@ -39,6 +39,7 @@ import { isTextEditingTarget } from "@/utils/focus";
 import NoteMarkdownView from "@/features/note/components/NoteMarkdownView.vue";
 import NoteReferencePicker from "@/features/note/components/NoteReferencePicker.vue";
 import NoteSearchPanel from "@/features/note/components/NoteSearchPanel.vue";
+import SimilarSearchModal from "@/features/similarity/SimilarSearchModal.vue";
 import { buildNoteSourceHtml } from "@/features/note/noteSourceHighlight";
 import { findTextRanges, type NoteSearchJumpPayload } from "@/features/note/noteSearchHighlight";
 import {
@@ -984,6 +985,12 @@ function onPageKeydown(e: KeyboardEvent) {
   void batch.batchSelectAll();
 }
 
+/// 结果页里合并提示词：原两条进回收站、新条已建；笔记页没有列表缓存要重拉，收起全部层并提示。
+function onSimilarMerged() {
+  nested.closeAll();
+  showToast("已合并为 1 条提示词", "success");
+}
+
 onActivated(() => document.addEventListener("keydown", onPageKeydown));
 onDeactivated(() => {
   document.removeEventListener("keydown", onPageKeydown);
@@ -1842,6 +1849,21 @@ onUnmounted(() => {
     />
 
     <NestedDetailSlots />
+
+    <!-- 相似结果页：页面级全局单例（每页各自 provide nested 实例，故跟随本页生命周期）。
+         笔记详情里点相似度入口打开；点结果在本页之上开详情，结果页保留在下面 -->
+    <SimilarSearchModal
+      v-if="nested.similar.value"
+      :open="true"
+      :source-kind="nested.similar.value.sourceKind"
+      :source-id="nested.similar.value.sourceId"
+      :source-name="nested.similar.value.sourceName"
+      :source-text-kind="nested.similar.value.sourceTextKind"
+      @close="nested.closeSimilar()"
+      @open-image="(id) => nested.openNested('image', id)"
+      @open-prompt="(id) => nested.openNested('prompt', id)"
+      @merged="onSimilarMerged"
+    />
   </section>
 </template>
 

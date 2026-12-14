@@ -253,7 +253,7 @@ showToast(message, type?, duration?); // type 默认 "info"；duration 缺省按
 | z   | 元素                  | 来源                                                                                                                         | 说明                                                         |
 | --- | --------------------- | ---------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------ |
 | 50  | 业务弹窗本体          | ImageDetailModal / PromptDetailModal / TrashOverlay / TagManagerModal / ImagePickerModal / NewPromptModal / ImageUploadModal | 第 0 层详情 / 普通弹窗，最低一层全屏层；嵌套详情槽与相似结果页从 51 起（按打开顺序，见「关联关系与注意」）                            |
-| 51–54 | 覆盖层：嵌套详情槽 / 相似结果页 | NestedDetailSlots、ImagePage / PromptPage（`useNestedDetails` 的覆盖层 z 栈） | 按**打开顺序**编号（`z = 50 + 栈内位置 + 1`），至多 4 层；关闭后其余紧凑重排 |
+| 51–54 | 覆盖层：嵌套详情槽 / 相似结果页 | NestedDetailSlots、ImagePage / PromptPage / NotePage（`useNestedDetails` 的覆盖层 z 栈） | 按**打开顺序**编号（`z = 50 + 栈内位置 + 1`），至多 4 层；关闭后其余紧凑重排 |
 | 60  | 右键菜单遮罩          | ContextMenu                                                                                                                  | 须盖过全部 z-50 弹窗，点击即关                               |
 | 60  | 内嵌子对话框          | InlineDialog（TagManagerModal 内嵌 dlg / ImageDetailModal 新建提示词）                                                       | 弹窗内的子对话框，低于右键菜单本体                           |
 | 70  | 右键菜单本体          | ContextMenu                                                                                                                  | 高于自身遮罩 1 挡                                            |

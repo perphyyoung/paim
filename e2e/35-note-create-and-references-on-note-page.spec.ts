@@ -11,6 +11,7 @@ import {
   gotoNotesPage,
   invokeCommand,
   openNoteRow,
+  seedSimilarityVectors,
   test,
   uploadImagesWithPrompt,
   writePng,
@@ -249,7 +250,7 @@ test("重复引用显示第几次/共几次角标", async ({ page, app }) => {
   writePng(imagePath);
   const created = await invokeCommand<{
     prompt: { id: string };
-    results: Array<{ image: { id: string } }>;
+    results: Array<{ image: { id: string; file_name: string } }>;
   }>(page, "create_prompt_with_images", {
     content: `e2e 重复角标提示词 ${stamp}`,
     title: null,
@@ -271,6 +272,11 @@ test("重复引用显示第几次/共几次角标", async ({ page, app }) => {
     `[[paim:image:${imageId}]]`,
   ].join("\n");
   await invokeCommand(page, "create_note", { title, contentMd: content });
+  // 播种向量让详情的相似度入口可用；详情卡片走 imageCardsByIds 现取，播种后新开即带 has_vec。
+  await seedSimilarityVectors(page, [
+    { kind: "Image", id: imageId, values: [1, 0] },
+    { kind: "Prompt", id: promptId, values: [1, 0] },
+  ]);
   // 命令缝写库绕过 UI，需刷新列表缓存；同文件上一用例已停留在笔记页，单纯导航不会重载。
   await page.getByTitle(/刷新缓存/).click();
 
@@ -306,6 +312,19 @@ test("重复引用显示第几次/共几次角标", async ({ page, app }) => {
   await page.keyboard.press("ArrowRight");
   await expect(imageIndex).toHaveValue("3");
   e2eLog.info("[step] 详情快照保留重复：同图三次进入后按按钮/方向键翻到 2/3、3/3");
+
+  // 笔记详情里的相似度入口：结果页是页面级单例，笔记页也需挂载，否则点了没反应。
+  await imageDetail
+    .getByRole("button", {
+      name: `以图像 ${created.results[0].image.file_name} 搜索相似项`,
+      exact: true,
+    })
+    .click();
+  const similarModal = page.getByRole("dialog", { name: "相似结果", exact: true });
+  await expect(similarModal).toBeVisible();
+  await closeDetail(similarModal);
+  await expect(imageDetail).toBeVisible();
+  e2eLog.info("[step] 笔记详情点相似度入口打开结果页，关闭后详情保留");
   await closeDetail(imageDetail);
 
   const firstPromptCard = preview.getByText("重复 1/2", { exact: true }).locator("xpath=../..");
@@ -321,5 +340,11 @@ test("重复引用显示第几次/共几次角标", async ({ page, app }) => {
   await page.keyboard.press("ArrowRight");
   await expect(promptIndex).toHaveValue("2");
   e2eLog.info("[step] 提示词侧对称：重复两次用方向键翻到 2/2");
+
+  await promptDetail.getByRole("button", { name: "以提示词内容搜索相似项", exact: true }).click();
+  await expect(similarModal).toBeVisible();
+  await closeDetail(similarModal);
+  await expect(promptDetail).toBeVisible();
+  e2eLog.info("[step] 提示词详情同样能打开结果页（sourceKind 取 state 动态值）");
   await closeDetail(promptDetail);
 });
