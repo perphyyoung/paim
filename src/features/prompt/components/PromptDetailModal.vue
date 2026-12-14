@@ -236,7 +236,10 @@ const {
 /// 不拦的话 ←/→ 会把本弹窗的条目也一起切走（见 docs/lessons.md 第 22 节）
 const overlayOpen = computed(
   () =>
-    pickerOpen.value || confirmOpen.value || nested.similar.value !== null || nested.anyOpen.value,
+    pickerOpen.value ||
+    confirmOpen.value ||
+    nested.similar.value !== null ||
+    nested.hasLayerAbove(props.z ?? ModalZ.baseModal),
 );
 
 watch(

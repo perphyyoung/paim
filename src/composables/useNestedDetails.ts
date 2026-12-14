@@ -57,8 +57,8 @@ export interface NestedDetails {
   /** 槽的遮罩层级：由「覆盖层 z 栈」按打开顺序给出（见 createNestedDetails 里的 zStack） */
   imageZ: ComputedRef<number>;
   promptZ: ComputedRef<number>;
-  /** 任一类槽打开：底层据此放行 Ctrl+F、停用导航胶囊（它们的监听是 document 级、不区分层级） */
-  anyOpen: ComputedRef<boolean>;
+  /** 是否存在高于 z 的覆盖层：详情据此放行 Ctrl+F、停用导航胶囊。主页详情 z=50 恒有上层，栈顶嵌套槽无上层 */
+  hasLayerAbove(z: number): boolean;
   /** 槽内容变化的计数（编辑 / 换图 / 安全联动）：宿主详情据此重拉自己的关联数据 */
   revision: Ref<number>;
   /** 最近一次来自嵌套详情的「安全评级联动」，底层据此同步自己那条（写库已由命令完成） */
@@ -110,7 +110,6 @@ export function createNestedDetails(
   let snapshotToken = 0;
   const revision = ref(0);
   const safeSynced = ref<{ at: number; isSafe: boolean } | null>(null);
-  const anyOpen = computed(() => image.value !== null || prompt.value !== null);
 
   /// 覆盖层 z 栈：第 0 层详情固定 ModalZ.baseModal（基准，不入栈），其余覆盖层（嵌套详情槽、相似结果页）
   /// 按**打开顺序**入栈编号，z = overlayStackZ(栈内位置)。这样「结果页 → 点结果开的详情」天然在上
@@ -127,6 +126,11 @@ export function createNestedDetails(
   /** 出栈（关闭时调用） */
   function dropZ(token: string): void {
     zStack.value = zStack.value.filter((t) => t !== token);
+  }
+
+  /** 我这一层之上是否还有覆盖层：主页详情传 baseModal，槽传自己的 z（栈顶即无上层） */
+  function hasLayerAbove(z: number): boolean {
+    return zStack.value.some((_, i) => overlayStackZ(i) > z);
   }
 
   /// 相似结果页：全局单例（只保留最新打开的一个）。页面级渲染，不挂在任何详情弹窗内部 ——
@@ -270,7 +274,7 @@ export function createNestedDetails(
     prompt,
     imageZ,
     promptZ,
-    anyOpen,
+    hasLayerAbove,
     revision,
     safeSynced,
     openNested,

@@ -484,7 +484,7 @@ const overlayOpen = computed(
     createPromptOpen.value ||
     confirmOpen.value ||
     nested.similar.value !== null ||
-    nested.anyOpen.value,
+    nested.hasLayerAbove(props.z ?? ModalZ.baseModal),
 );
 
 // 打开时跳转到初始图并同步编辑字段

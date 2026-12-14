@@ -302,9 +302,10 @@ test("重复引用显示第几次/共几次角标", async ({ page, app }) => {
   await expect(imageIndex).toHaveValue("1");
   await imageDetail.getByTitle("下一个", { exact: true }).click();
   await expect(imageIndex).toHaveValue("2");
-  await imageDetail.getByTitle("下一个", { exact: true }).click();
+  // 第二次用方向键：笔记直接打开的嵌套槽是自己这层的栈顶，方向上键应可用（旧逻辑 anyOpen 会误停）。
+  await page.keyboard.press("ArrowRight");
   await expect(imageIndex).toHaveValue("3");
-  e2eLog.info("[step] 详情快照保留重复：同图三次进入后按位置翻到 2/3、3/3");
+  e2eLog.info("[step] 详情快照保留重复：同图三次进入后按按钮/方向键翻到 2/3、3/3");
   await closeDetail(imageDetail);
 
   const firstPromptCard = preview.getByText("重复 1/2", { exact: true }).locator("xpath=../..");
@@ -317,8 +318,8 @@ test("重复引用显示第几次/共几次角标", async ({ page, app }) => {
     exact: true,
   });
   await expect(promptIndex).toHaveValue("1");
-  await promptDetail.getByTitle("下一个", { exact: true }).click();
+  await page.keyboard.press("ArrowRight");
   await expect(promptIndex).toHaveValue("2");
-  e2eLog.info("[step] 提示词侧对称：重复两次按位置翻到 2/2");
+  e2eLog.info("[step] 提示词侧对称：重复两次用方向键翻到 2/2");
   await closeDetail(promptDetail);
 });
