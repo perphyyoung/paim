@@ -8,7 +8,13 @@
  */
 import DOMPurify from "dompurify";
 import MarkdownIt, { type Token } from "markdown-it";
-import { getImageOccurrences, NOTE_REF_ERROR_LABELS, scanNoteRef } from "./noteMarkdown";
+import {
+  countNoteRefDups,
+  getImageOccurrences,
+  NOTE_REF_ERROR_LABELS,
+  scanNoteRef,
+  type NoteRefDupInfo,
+} from "./noteMarkdown";
 
 export interface NoteImageRenderRef {
   id: string;
@@ -42,6 +48,8 @@ interface NoteRenderInternalEnv extends NoteRenderEnv {
   imageOccurrence: number;
   refIndex: number;
   imageRuns: string[];
+  /** 按 refIndex 索引的重复信息；total <= 1 不渲染角标 */
+  dups: Map<number, NoteRefDupInfo>;
 }
 
 const md = new MarkdownIt({
@@ -65,6 +73,12 @@ function escapeHtml(text: string): string {
         return "&#39;";
     }
   });
+}
+
+/** 重复引用角标：文字 + title 双重语义，不依赖单一颜色；total<=1 不渲染。 */
+function dupBadge(dup: NoteRefDupInfo | undefined): string {
+  if (!dup || dup.total <= 1) return "";
+  return `<span class="note-ref-dup" title="本笔记第 ${dup.ordinal} 次引用，共 ${dup.total} 次">重复 ${dup.ordinal}/${dup.total}</span>`;
 }
 
 function openDetailButton(kind: "image" | "prompt", id: string, name: string): string {
@@ -108,6 +122,7 @@ md.inline.ruler.before("text", "paim_ref", (state, silent) => {
   const token = state.push("paim_ref", "", 0);
   const env = (state as unknown as { env: NoteRenderInternalEnv }).env;
   const index = env.refIndex++;
+  const dup = env.dups.get(index);
   if (ref.kind === "image") {
     const occurrence = env.imageOccurrence++;
     token.meta = {
@@ -117,9 +132,10 @@ md.inline.ruler.before("text", "paim_ref", (state, silent) => {
       occurrence,
       run: env.imageRuns[occurrence] ?? `img-run-${occurrence}`,
       height: ref.height,
+      dup,
     };
   } else {
-    token.meta = { kind: ref.kind, id: ref.id, index };
+    token.meta = { kind: ref.kind, id: ref.id, index, dup };
   }
   state.pos = ref.end;
   return true;
@@ -163,6 +179,7 @@ md.renderer.rules.paim_ref = (tokens, idx, options, env) => {
     occurrence?: number;
     run?: string;
     height?: number | null;
+    dup?: NoteRefDupInfo;
   };
   const refEnv = env as unknown as NoteRenderEnv;
   if (meta.kind === "image") {
@@ -177,13 +194,13 @@ md.renderer.rules.paim_ref = (tokens, idx, options, env) => {
       resizeImageButton(meta.id, ref.file_name, occurrence, run, height) +
       locateSourceButton(meta.index, ref.file_name, !!refEnv.sourceLinked) +
       openDetailButton("image", meta.id, ref.file_name);
-    return `<span class="note-image-card" data-note-ref-index="${meta.index}" data-note-ref-kind="image"><img src="${escapeHtml(ref.src)}" alt="${escapeHtml(ref.file_name)}" class="note-image" loading="lazy" decoding="async"${style}>${controls}</span>`;
+    return `<span class="note-image-card" data-note-ref-index="${meta.index}" data-note-ref-kind="image"><img src="${escapeHtml(ref.src)}" alt="${escapeHtml(ref.file_name)}" class="note-image" loading="lazy" decoding="async"${style}>${dupBadge(meta.dup)}${controls}</span>`;
   }
   const ref = refEnv.prompts[meta.id];
   if (!ref || ref.is_deleted) return '<span class="note-missing">提示词已删除</span>';
   const label = ref.title.trim() || "提示词";
   const content = ref.content.trim() || "（空）";
-  return `<article class="note-prompt-card" data-note-ref-index="${meta.index}" data-note-ref-kind="prompt"><h4>${escapeHtml(label)}</h4><p>${escapeHtml(content)}</p>${dragHandle(meta.index, label)}${locateSourceButton(meta.index, label, !!refEnv.sourceLinked)}${openDetailButton("prompt", meta.id, label)}</article>`;
+  return `<article class="note-prompt-card" data-note-ref-index="${meta.index}" data-note-ref-kind="prompt"><header class="note-prompt-head"><h4>${escapeHtml(label)}</h4>${dupBadge(meta.dup)}</header><p>${escapeHtml(content)}</p>${dragHandle(meta.index, label)}${locateSourceButton(meta.index, label, !!refEnv.sourceLinked)}${openDetailButton("prompt", meta.id, label)}</article>`;
 };
 
 md.renderer.rules.paim_invalid_ref = (tokens, idx) => {
@@ -203,6 +220,7 @@ export function renderNoteMarkdown(content: string, env: NoteRenderEnv): string 
       imageOccurrence: 0,
       refIndex: 0,
       imageRuns: getImageOccurrences(content).map((item) => item.run),
+      dups: countNoteRefDups(content),
     };
     const html = md.render(content, internalEnv as unknown as Record<string, unknown>);
     return DOMPurify.sanitize(html, {

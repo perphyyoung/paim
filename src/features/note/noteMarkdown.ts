@@ -139,6 +139,32 @@ export function getNoteRefOccurrences(content: string): NoteRefOccurrence[] {
   }));
 }
 
+/** 某次出现的重复信息：同一 kind:id 的第几次 / 共几次。 */
+export interface NoteRefDupInfo {
+  ordinal: number;
+  total: number;
+}
+
+/** 按引用身份（kind + id）统计重复序位；下标与 getNoteRefOccurrences 的 index 对齐。 */
+export function countNoteRefDups(content: string): Map<number, NoteRefDupInfo> {
+  const occurrences = getNoteRefOccurrences(content);
+  const totals = new Map<string, number>();
+  const keyOf = (item: NoteRefOccurrence) => `${item.kind}:${item.id}`;
+  for (const item of occurrences) {
+    const key = keyOf(item);
+    totals.set(key, (totals.get(key) ?? 0) + 1);
+  }
+  const seen = new Map<string, number>();
+  const result = new Map<number, NoteRefDupInfo>();
+  for (const item of occurrences) {
+    const key = keyOf(item);
+    const ordinal = (seen.get(key) ?? 0) + 1;
+    seen.set(key, ordinal);
+    result.set(item.index, { ordinal, total: totals.get(key) ?? 1 });
+  }
+  return result;
+}
+
 /** 只移动引用片段，保留正文与空行；to 是移动后的最终下标。 */
 export function reorderNoteRefs(content: string, from: number, to: number): string {
   const refs = getNoteRefOccurrences(content);

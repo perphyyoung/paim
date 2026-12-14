@@ -3,6 +3,7 @@ import {
   buildImageSnippet,
   buildNoteRefBlock,
   buildPromptSnippet,
+  countNoteRefDups,
   extractNoteRefs,
   getImageGroupHeight,
   getImageOccurrences,
@@ -38,6 +39,35 @@ describe("extractNoteRefs", () => {
       imageIds: [],
       promptIds: [],
     });
+  });
+});
+
+describe("countNoteRefDups", () => {
+  it("单次引用不重复，序位从 1 起", () => {
+    const dups = countNoteRefDups("[[paim:image:img_1]] [[paim:prompt:pmt_1]]");
+    expect(Array.from(dups.values())).toEqual([
+      { ordinal: 1, total: 1 },
+      { ordinal: 1, total: 1 },
+    ]);
+  });
+
+  it("同 id 按出现顺序编号，含总次数", () => {
+    const dups = countNoteRefDups(
+      "[[paim:image:img_1]] [[paim:prompt:pmt_1]] [[paim:image:img_1]]",
+    );
+    expect(Array.from(dups.values())).toEqual([
+      { ordinal: 1, total: 2 },
+      { ordinal: 1, total: 1 },
+      { ordinal: 2, total: 2 },
+    ]);
+  });
+
+  it("图像与提示词同 id 不混淆", () => {
+    const dups = countNoteRefDups("[[paim:image:same]] [[paim:prompt:same]]");
+    expect(Array.from(dups.values())).toEqual([
+      { ordinal: 1, total: 1 },
+      { ordinal: 1, total: 1 },
+    ]);
   });
 });
 

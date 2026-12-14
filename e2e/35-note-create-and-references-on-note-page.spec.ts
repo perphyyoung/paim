@@ -10,8 +10,10 @@ import {
   findPromptIdByContent,
   gotoNotesPage,
   invokeCommand,
+  openNoteRow,
   test,
   uploadImagesWithPrompt,
+  writePng,
 } from "./e2e-helpers";
 import { e2eLog } from "./e2e-logger";
 
@@ -239,4 +241,50 @@ test("新建笔记并引用图像与提示词", async ({ page, app }) => {
   const promptDetail = page.getByRole("dialog", { name: "提示词详情" });
   await expect(promptDetail).toBeVisible();
   await closeDetail(promptDetail);
+});
+
+test("重复引用显示第几次/共几次角标", async ({ page, app }) => {
+  const stamp = Date.now();
+  const imagePath = path.join(app.dataDir, `e2e-dup-ref-${stamp}.png`);
+  writePng(imagePath);
+  const created = await invokeCommand<{
+    prompt: { id: string };
+    results: Array<{ image: { id: string } }>;
+  }>(page, "create_prompt_with_images", {
+    content: `e2e 重复角标提示词 ${stamp}`,
+    title: null,
+    imagePaths: [imagePath],
+  });
+  const imageId = created.results[0].image.id;
+  const promptId = created.prompt.id;
+
+  const title = `e2e 重复角标笔记 ${stamp}`;
+  const content = [
+    "开头",
+    "",
+    `[[paim:image:${imageId}]] [[paim:image:${imageId}]]`,
+    "",
+    `[[paim:prompt:${promptId}]]`,
+    "",
+    `[[paim:prompt:${promptId}]]`,
+    "",
+    `[[paim:image:${imageId}]]`,
+  ].join("\n");
+  await invokeCommand(page, "create_note", { title, contentMd: content });
+  // 命令缝写库绕过 UI，需刷新列表缓存；同文件上一用例已停留在笔记页，单纯导航不会重载。
+  await page.getByTitle(/刷新缓存/).click();
+
+  await gotoNotesPage(page);
+  await openNoteRow(page, title);
+  await page.getByRole("button", { name: "分栏", exact: true }).click();
+
+  const preview = page.getByRole("region", { name: "Markdown 预览" });
+  await expect(preview.getByText("重复 1/3", { exact: true })).toBeVisible();
+  await expect(preview.getByText("重复 2/3", { exact: true })).toBeVisible();
+  await expect(preview.getByText("重复 3/3", { exact: true })).toBeVisible();
+  await expect(preview.getByText("重复 1/1", { exact: true })).toHaveCount(0);
+  await expect(preview.getByText("重复 1/3", { exact: true }).getAttribute("title")).resolves.toBe(
+    "本笔记第 1 次引用，共 3 次",
+  );
+  e2eLog.info("[step] 重复引用按 kind+id 标出第几次/共几次，单次引用不渲染角标");
 });

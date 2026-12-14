@@ -738,12 +738,40 @@ function onClick(event: MouseEvent) {
   outline-offset: 2px;
 }
 
-.note-md :deep(.note-prompt-card h4) {
-  margin: 0 0 0.35em;
+.note-md :deep(.note-prompt-card .note-prompt-head) {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.35em 0.5em;
+  margin-bottom: 0.35em;
   padding-inline-end: 2rem;
+}
+
+.note-md :deep(.note-prompt-card h4) {
+  margin: 0;
   font-size: 1em;
   font-weight: 600;
   color: #f3f4f6;
+}
+
+.note-md :deep(.note-ref-dup) {
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid rgb(245 158 11 / 0.5);
+  border-radius: 9999px;
+  padding: 0.05em 0.45em;
+  background: rgb(245 158 11 / 0.12);
+  color: #fbbf24;
+  font-size: 0.75em;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+
+.note-md :deep(span.note-image-card > .note-ref-dup) {
+  position: absolute;
+  top: 0.5rem;
+  left: 0.5rem;
+  z-index: 1;
 }
 
 .note-md :deep(.note-prompt-card p) {
