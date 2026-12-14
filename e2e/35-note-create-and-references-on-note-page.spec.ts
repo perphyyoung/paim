@@ -287,4 +287,38 @@ test("重复引用显示第几次/共几次角标", async ({ page, app }) => {
     "本笔记第 1 次引用，共 3 次",
   );
   e2eLog.info("[step] 重复引用按 kind+id 标出第几次/共几次，单次引用不渲染角标");
+
+  // 右上打开按钮进入详情：快照保留重复引用（3 张同图 / 2 条同提示词），按查看顺序翻页。
+  // 角标 span 的父节点就是图像卡（提示词卡角标在 header 内，再上一层才是 article）。
+  const firstImageCard = preview.getByText("重复 1/3", { exact: true }).locator("xpath=..");
+  await firstImageCard.hover();
+  await firstImageCard.getByRole("button", { name: /在图像详情页打开/ }).click();
+  const imageDetail = page.getByRole("dialog", { name: "图像详情" });
+  await expect(imageDetail).toBeVisible();
+  const imageIndex = imageDetail.getByRole("textbox", {
+    name: "跳转到指定序号",
+    exact: true,
+  });
+  await expect(imageIndex).toHaveValue("1");
+  await imageDetail.getByTitle("下一个", { exact: true }).click();
+  await expect(imageIndex).toHaveValue("2");
+  await imageDetail.getByTitle("下一个", { exact: true }).click();
+  await expect(imageIndex).toHaveValue("3");
+  e2eLog.info("[step] 详情快照保留重复：同图三次进入后按位置翻到 2/3、3/3");
+  await closeDetail(imageDetail);
+
+  const firstPromptCard = preview.getByText("重复 1/2", { exact: true }).locator("xpath=../..");
+  await firstPromptCard.hover();
+  await firstPromptCard.getByRole("button", { name: /在提示词详情页打开/ }).click();
+  const promptDetail = page.getByRole("dialog", { name: "提示词详情" });
+  await expect(promptDetail).toBeVisible();
+  const promptIndex = promptDetail.getByRole("textbox", {
+    name: "跳转到指定序号",
+    exact: true,
+  });
+  await expect(promptIndex).toHaveValue("1");
+  await promptDetail.getByTitle("下一个", { exact: true }).click();
+  await expect(promptIndex).toHaveValue("2");
+  e2eLog.info("[step] 提示词侧对称：重复两次按位置翻到 2/2");
+  await closeDetail(promptDetail);
 });

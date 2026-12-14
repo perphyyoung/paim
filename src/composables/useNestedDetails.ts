@@ -32,15 +32,23 @@ export interface SimilarQuery {
   sourceTextKind?: "name" | "content";
 }
 
-/** 嵌套图像槽：单张图（`thumbs` 恒空 —— 详情自己按 id 解析原图，缩略图只在解析期间作兜底） */
+/** 嵌套图像槽（`thumbs` 恒空 —— 详情自己按 id 解析原图，缩略图只在解析期间作兜底） */
 export interface NestedImageSlot {
+  /** 当前卡（单卡路径用；集合路径取 cards[initialIndex]，兼容既有读取） */
   card: ImageCard;
+  cards: ImageCard[];
+  order: string[];
+  initialIndex: number;
+  token: number;
   thumbs: Record<string, string>;
 }
 
-/** 嵌套提示词槽：单条提示词（标签由详情自身缓存读取） */
+/** 嵌套提示词槽（标签由详情自身缓存读取） */
 export interface NestedPromptSlot {
   cards: PromptCard[];
+  order: string[];
+  initialIndex: number;
+  token: number;
 }
 
 export interface NestedDetails {
@@ -55,10 +63,14 @@ export interface NestedDetails {
   revision: Ref<number>;
   /** 最近一次来自嵌套详情的「安全评级联动」，底层据此同步自己那条（写库已由命令完成） */
   safeSynced: Ref<{ at: number; isSafe: boolean } | null>;
-  /** 打开或替换某一类槽（同类槽天然只有一个 → 「替换」就是覆盖） */
-  openNested(kind: NestedKind, id: string): Promise<void>;
-  /** 嵌套图像详情里换了图：原位换掉槽内容（`:key` 随之变化 → 实例重建，不会停在旧 id） */
-  replaceNestedImage(img: Image): void;
+  /**
+   * 打开或替换某一类槽（同类槽天然只有一个 → 「替换」就是覆盖）。
+   * `snapshotIds` 给出「进入时的查看顺序」（可含重复 id，如笔记正文的多次引用）；
+   * 不传时为单卡路径（主页卡片 / 相似结果 / 二级跳转），行为与旧版一致。
+   */
+  openNested(kind: NestedKind, id: string, snapshotIds?: string[]): Promise<void>;
+  /** 嵌套图像详情里换了图：按 oldId 原位换掉槽内容，重复 id 快照里只换被替换的那一项 */
+  replaceNestedImage(img: Image, oldId?: string): void;
   closeNested(kind: NestedKind): void;
   /** 关闭全部槽：原始详情关闭 / 换条时调用，避免槽悬在页面上没有宿主 */
   closeAll(): void;
@@ -94,6 +106,8 @@ export function createNestedDetails(
 ): NestedDetails {
   const image = ref<NestedImageSlot | null>(null);
   const prompt = ref<NestedPromptSlot | null>(null);
+  /// 快照换代令牌：每次给一类槽装入新快照即 +1；快照内翻页不动（渲染层 :key 只认它）
+  let snapshotToken = 0;
   const revision = ref(0);
   const safeSynced = ref<{ at: number; isSafe: boolean } | null>(null);
   const anyOpen = computed(() => image.value !== null || prompt.value !== null);
@@ -139,22 +153,51 @@ export function createNestedDetails(
     revision.value += 1;
   }
 
-  async function openNested(kind: NestedKind, id: string): Promise<void> {
+  /**
+   * 按传入 id 顺序重建卡片数组：批量命令按 ids 逐个查（重复 id 返回重复卡），
+   * 软删项会缺卡——用映射回填并按 order 重建，保证 cards 与 order 下标一一对应。
+   */
+  function alignByIds<T extends { id: string }>(cards: T[], order: string[]): T[] {
+    const map = new Map(cards.map((card) => [card.id, card]));
+    return order.map((id) => map.get(id)).filter((card): card is T => !!card);
+  }
+
+  async function openNested(kind: NestedKind, id: string, snapshotIds?: string[]): Promise<void> {
     if (!id) return;
-    // 目标已经在这一类槽里：**只抬到最上**（不重复拉取，避免白换 props）。
+    const token = ++snapshotToken;
+    // 目标已经在这一类槽里且无快照：**只抬到最上**（不重复拉取，避免白换 props）。
     // 这是三级链路第三跳的常见情形（图像→提示词→图像，第三跳的目标往往就是上面那层已展示的那条）
-    if (kind === "image" && image.value?.card.id === id) {
-      pushZ(Z_NESTED_IMAGE);
-      return;
-    }
-    if (kind === "prompt" && prompt.value?.cards[0]?.id === id) {
-      pushZ(Z_NESTED_PROMPT);
-      return;
+    if (!snapshotIds) {
+      if (kind === "image" && image.value?.card.id === id) {
+        pushZ(Z_NESTED_IMAGE);
+        return;
+      }
+      if (kind === "prompt" && prompt.value?.cards[0]?.id === id) {
+        pushZ(Z_NESTED_PROMPT);
+        return;
+      }
     }
     if (kind === "image") {
       try {
-        const detail = await commands.getImageDetail(id);
-        image.value = { card: detail, thumbs: {} };
+        let cards: ImageCard[];
+        let order: string[];
+        if (snapshotIds?.length) {
+          cards = alignByIds(await commands.imageCardsByIds(snapshotIds), snapshotIds);
+          order = cards.map((card) => card.id);
+        } else {
+          const detail = await commands.getImageDetail(id);
+          cards = [detail];
+          order = [id];
+        }
+        const initialIndex = Math.max(0, order.indexOf(id));
+        image.value = {
+          card: cards[initialIndex] ?? cards[0],
+          cards,
+          order,
+          initialIndex,
+          token,
+          thumbs: {},
+        };
         pushZ(Z_NESTED_IMAGE);
       } catch {
         showToast("打开图像详情失败", "error");
@@ -162,20 +205,43 @@ export function createNestedDetails(
       return;
     }
     try {
-      const [card] = await commands.promptCardsByIds([id]);
-      if (!card) {
-        showToast("提示词不存在或已在回收站", "warning");
-        return;
+      let cards: PromptCard[];
+      let order: string[];
+      if (snapshotIds?.length) {
+        cards = alignByIds(await commands.promptCardsByIds(snapshotIds), snapshotIds);
+        order = cards.map((card) => card.id);
+      } else {
+        const [card] = await commands.promptCardsByIds([id]);
+        if (!card) {
+          showToast("提示词不存在或已在回收站", "warning");
+          return;
+        }
+        cards = [card];
+        order = [id];
       }
-      prompt.value = { cards: [card] };
+      const initialIndex = Math.max(0, order.indexOf(id));
+      prompt.value = { cards, order, initialIndex, token };
       pushZ(Z_NESTED_PROMPT);
     } catch {
       showToast("打开提示词详情失败", "error");
     }
   }
 
-  function replaceNestedImage(img: Image): void {
-    image.value = { card: img, thumbs: {} };
+  function replaceNestedImage(img: Image, oldId?: string): void {
+    const slot = image.value;
+    if (!slot) return;
+    // 原位替换：按 oldId 找到当前那一项（重复 id 快照里只换被替换的 occurrence）。
+    // 找不到时回退到 initialIndex —— 与详情替换后立即 initBy0basedIndex 的下标一致。
+    const target = oldId ? slot.order.indexOf(oldId) : -1;
+    const index =
+      target >= 0 ? target : Math.min(slot.initialIndex, Math.max(0, slot.cards.length - 1));
+    const cards = slot.cards.map((card, i) => (i === index ? img : card));
+    image.value = {
+      ...slot,
+      card: cards[index] ?? img,
+      cards,
+      order: slot.order.map((id, i) => (i === index ? img.id : id)),
+    };
     pushZ(Z_NESTED_IMAGE);
     reportChanged();
   }

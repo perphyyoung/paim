@@ -852,12 +852,20 @@ function resetImageHeight() {
   panel.height = IMAGE_HEIGHT.default;
 }
 
+/// 笔记详情的查看顺序 = 正文引用出现顺序（保留重复：同一引用出现多次就是多个查看位置）。
+/// 从 draftContent 取，草稿中新插入但尚未落库的引用也能进入快照。
+function noteRefOrder(kind: "image" | "prompt"): string[] {
+  return getNoteRefOccurrences(draftContent.value)
+    .filter((ref) => ref.kind === kind)
+    .map((ref) => ref.id);
+}
+
 function openImage(id: string) {
-  void nested.openNested("image", id);
+  void nested.openNested("image", id, noteRefOrder("image"));
 }
 
 function openPrompt(id: string) {
-  void nested.openNested("prompt", id);
+  void nested.openNested("prompt", id, noteRefOrder("prompt"));
 }
 
 // —— 渲染映射 ——

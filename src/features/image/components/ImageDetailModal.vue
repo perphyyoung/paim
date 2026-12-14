@@ -145,8 +145,8 @@ async function replaceWithPicked() {
     // 关联提示词的 updated_at 已变，标记提示词页过期
     markPageStale("prompts");
     emit("replaced", { oldId: img.id, image: outcome.image });
-    // 详情继续展示新图：主列表由父级原位换入，watch(id) 自动重载原图/标签/关联
-    currentId.value = outcome.image.id;
+    // 详情继续展示新图：父级原位换入卡片，下标不变即定位到新图（watch(id) 重载原图/标签/关联）
+    initBy0basedIndex(current0basedIndex.value);
   } catch (e) {
     showToast(`替换失败：${e}`, "error");
   }
@@ -183,7 +183,7 @@ async function doCompress() {
     invalidateImageSrc(img.id);
     markPageStale("prompts");
     emit("replaced", { oldId: img.id, image: outcome.image });
-    currentId.value = outcome.image.id;
+    initBy0basedIndex(current0basedIndex.value);
   } catch (e) {
     showToast(`压缩失败：${e}`, "error");
   }
