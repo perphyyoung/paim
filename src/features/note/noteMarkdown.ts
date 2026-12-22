@@ -139,6 +139,13 @@ export function getNoteRefOccurrences(content: string): NoteRefOccurrence[] {
   }));
 }
 
+/** 源码光标 offset（闭区间）命中的引用 occurrence；非引用 / 坏引用返回 null。 */
+export function findNoteRefAtOffset(content: string, offset: number): NoteRefOccurrence | null {
+  return (
+    getNoteRefOccurrences(content).find((ref) => offset >= ref.start && offset <= ref.end) ?? null
+  );
+}
+
 /** 某次出现的重复信息：同一 kind:id 的第几次 / 共几次。 */
 export interface NoteRefDupInfo {
   ordinal: number;

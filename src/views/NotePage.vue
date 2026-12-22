@@ -53,6 +53,7 @@ import { useNoteHistory, type NoteHistorySnapshot } from "@/features/note/useNot
 import {
   buildNoteRefBlock,
   clampImageHeight,
+  findNoteRefAtOffset,
   getImageGroupHeight,
   getNoteRefOccurrences,
   IMAGE_HEIGHT,
@@ -61,6 +62,7 @@ import {
   reorderNoteRefs,
   setImageGroupHeight,
   type NotePickerItem,
+  type NoteRefOccurrence,
 } from "@/features/note/noteMarkdown";
 import type {
   NoteImageRenderRef,
@@ -75,6 +77,7 @@ import {
   writeLocalStorageBoolean,
   writeLocalStorageString,
 } from "@/utils/localStorage";
+import { scrollBehavior, scrollElementToAsync } from "@/utils/scroll";
 
 const PAGE_SIZE = 100;
 const SORT_KEY = "note.sortBy";
@@ -882,6 +885,44 @@ async function onSelectRef({ index }: { index: number }) {
   scrollTextareaToCaret(textarea, ref.end);
 }
 
+let previewLocateSeq = 0;
+let previewLocatedTimer: ReturnType<typeof setTimeout> | undefined;
+
+/// 分栏：点击源码里的引用占位符 → 预览滚到对应卡片并短暂描边（预览卡片点击定位源码的对称方向）。
+function onSourceRefClick(): void {
+  if (!editing.value || editView.value !== "split") return;
+  const textarea = textareaEl.value;
+  if (!textarea) return;
+  const start = textarea.selectionStart ?? 0;
+  // 拖选 / 双击选词 / 三击选行时选区非收起，不当作定位点击
+  if (start !== (textarea.selectionEnd ?? 0)) return;
+  const ref = findNoteRefAtOffset(draftContent.value, start);
+  if (ref) void locatePreviewRef(ref);
+}
+
+async function locatePreviewRef(ref: NoteRefOccurrence): Promise<void> {
+  const preview = detailEl.value?.querySelector<HTMLElement>("[data-note-preview]");
+  const card = preview?.querySelector<HTMLElement>(`[data-note-ref-index="${ref.index}"]`);
+  if (!preview || !card) return;
+  const seq = ++previewLocateSeq;
+  const top =
+    preview.scrollTop +
+    card.getBoundingClientRect().top -
+    preview.getBoundingClientRect().top -
+    preview.clientHeight / 3;
+  await scrollElementToAsync(preview, { top: Math.max(0, top), behavior: scrollBehavior() });
+  // 快速连点时丢弃被中断的过期回调
+  if (seq !== previewLocateSeq) return;
+  card.classList.add("is-preview-located");
+  clearTimeout(previewLocatedTimer);
+  previewLocatedTimer = setTimeout(() => card.classList.remove("is-preview-located"), 1200);
+  const label =
+    ref.kind === "image"
+      ? (imageRefs.value[ref.id]?.file_name ?? ref.id)
+      : (promptRefs.value[ref.id]?.title ?? ref.id);
+  jumpStatus.value = `已在预览中定位：${label}`;
+}
+
 function onMissing(message: string) {
   showToast(message, "warning");
 }
@@ -1219,6 +1260,7 @@ onMounted(async () => {
 
 onUnmounted(() => {
   clearSearchHighlight();
+  if (previewLocatedTimer) clearTimeout(previewLocatedTimer);
   void flushSave();
   if (saveTimer) clearTimeout(saveTimer);
   detailResizeObserver?.disconnect();
@@ -1681,6 +1723,7 @@ onUnmounted(() => {
                     aria-label="笔记内容"
                     @scroll="onSourceScroll"
                     @keydown="onSourceLineKeydown"
+                    @click="onSourceRefClick"
                   ></textarea>
                 </div>
                 <div

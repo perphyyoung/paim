@@ -5,6 +5,7 @@ import {
   buildPromptSnippet,
   countNoteRefDups,
   extractNoteRefs,
+  findNoteRefAtOffset,
   getImageGroupHeight,
   getImageOccurrences,
   IMAGE_HEIGHT,
@@ -282,5 +283,27 @@ describe("noteDisplayTitle", () => {
 
   it("全空返回无标题", () => {
     expect(noteDisplayTitle({ title: "", plain_text: "" })).toBe("无标题");
+  });
+});
+
+describe("findNoteRefAtOffset", () => {
+  const content = "开头 [[paim:image:i1]] 中 [[paim:prompt:p1]] 尾";
+
+  it("命中引用区间内与首尾边界", () => {
+    const image = findNoteRefAtOffset(content, content.indexOf("[[paim:image:i1]]"));
+    expect(image?.index).toBe(0);
+    expect(image?.kind).toBe("image");
+    const promptEnd = content.indexOf("[[paim:prompt:p1]]") + "[[paim:prompt:p1]]".length;
+    expect(findNoteRefAtOffset(content, promptEnd)?.index).toBe(1);
+  });
+
+  it("非引用文本与坏引用返回 null", () => {
+    expect(findNoteRefAtOffset(content, 0)).toBeNull();
+    expect(findNoteRefAtOffset("[[paim:image:bad] tail", 3)).toBeNull();
+  });
+
+  it("重复引用按 occurrence 区分", () => {
+    const dup = "[[paim:image:i1]] x [[paim:image:i1]]";
+    expect(findNoteRefAtOffset(dup, dup.indexOf("[[paim:image:i1]]", 1) + 1)?.index).toBe(1);
   });
 });

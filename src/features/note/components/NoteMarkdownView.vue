@@ -676,7 +676,8 @@ function onClick(event: MouseEvent) {
   pointer-events: auto;
 }
 
-.note-md :deep(.is-source-located) {
+.note-md :deep(.is-source-located),
+.note-md :deep(.is-preview-located) {
   outline: 2px solid #60a5fa;
   outline-offset: 2px;
 }
