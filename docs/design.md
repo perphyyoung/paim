@@ -446,6 +446,7 @@ showToast(message, type?, duration?); // type 默认 "info"；duration 缺省按
 - 源码 / 分栏左侧显示**物理行号**（按 `\n` 计数）：高亮层把源码切成独立 block 行，每行带 `data-line`，行号由 `::before` 生成（`aria-hidden` 层内，不进读屏）；软换行只增高该行、不新增行号，空行占号。两层左侧同留 gutter，保证 textarea 光标与高亮文字对齐。
 - Markdown 预览的 `.note-md` 固定 `height: 100%`：长内容不撑高 html（否则 WebView2 把内容 block 高度算进 `html.scrollHeight`，整页右侧多出滚动条）；滚动只由父级 `overflow-y-auto` 预览容器承担。
 - 源码区行操作快捷键对齐 dnote：`Alt+↑/↓` 移动光标所在行（多行选区整块移动）、`Ctrl/Cmd+D` 删除光标所在行；行按 `\n` 切分，纯计算移植自 dnote 的 `noteLineOps.ts`，选区终点落在行首时那行不算选中。判定用 `e.code`、组字中放行（`isComposing || keyCode===229`），经 `setDraftWithHistory` 进撤销栈，顶 / 底边界拦下但不改文本。
+- 分栏任意行点击定位：在源码点击任意普通行（选区收起）→ 预览滚到包含该行的叶子块并短暂描边 `.is-preview-located`（已可见只描边不滚；引用占位符仍优先走卡片定位）；在预览点击任意普通块（链接 / 按钮 / 卡片 / 拖拽柄优先，双击选词与拖选不触发）→ 按点击纵坐标换算源码行（`lineFromBlockClick`），源码高亮该行 `.is-source-line-located`（行底色 + 左侧蓝条 + 行号提亮，1200ms）并滚到可见；不改选区 / 不抢焦点，程序化滚动抑制滚动同步，live region 播报「已在预览 / 源码中定位：第 N 行」。
 - 列表行 hover / 选中 / 焦点反馈保持一致；选中态同时用底色、左侧 2px 蓝条和 `aria-current`，不只靠颜色。
 - 交互过渡控制在 120ms；`prefers-reduced-motion: reduce` 下取消缩放与位移。
 

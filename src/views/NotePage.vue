@@ -44,6 +44,7 @@ import { buildNoteSourceHtml } from "@/features/note/noteSourceHighlight";
 import { caretLine, deleteLines, moveLines, selectionLines } from "@/features/note/noteLineOps";
 import {
   buildScrollSyncPoints,
+  findPreviewBlockForLine,
   mapPreviewToSource,
   mapSourceToPreview,
   type ScrollSyncPair,
@@ -900,9 +901,24 @@ async function onSelectRef({ index }: { index: number }) {
 
 let previewLocateSeq = 0;
 let previewLocatedTimer: ReturnType<typeof setTimeout> | undefined;
+let sourceLineLocatedTimer: ReturnType<typeof setTimeout> | undefined;
 
-/// 分栏：点击源码里的引用占位符 → 预览滚到对应卡片并短暂描边（预览卡片点击定位源码的对称方向）。
-function onSourceRefClick(): void {
+function previewLeafBlocks(preview: HTMLElement): HTMLElement[] {
+  return Array.from(preview.querySelectorAll<HTMLElement>("[data-source-line]")).filter((el) => {
+    if (el.querySelector("[data-source-line]")) return false;
+    const start = Number(el.dataset.sourceLine);
+    return Number.isInteger(start) && start >= 1;
+  });
+}
+
+function flashPreviewBlock(block: HTMLElement): void {
+  block.classList.add("is-preview-located");
+  clearTimeout(previewLocatedTimer);
+  previewLocatedTimer = setTimeout(() => block.classList.remove("is-preview-located"), 1200);
+}
+
+/// 分栏：点击源码任意行 → 预览对应块短暂描边（引用占位符仍走卡片定位）。
+function onSourceClick(): void {
   if (!editing.value || editView.value !== "split") return;
   const textarea = textareaEl.value;
   if (!textarea) return;
@@ -910,7 +926,11 @@ function onSourceRefClick(): void {
   // 拖选 / 双击选词 / 三击选行时选区非收起，不当作定位点击
   if (start !== (textarea.selectionEnd ?? 0)) return;
   const ref = findNoteRefAtOffset(draftContent.value, start);
-  if (ref) void locatePreviewRef(ref);
+  if (ref) {
+    void locatePreviewRef(ref);
+    return;
+  }
+  void locatePreviewLine(caretLine(draftContent.value, start).index + 1);
 }
 
 async function locatePreviewRef(ref: NoteRefOccurrence): Promise<void> {
@@ -928,14 +948,83 @@ async function locatePreviewRef(ref: NoteRefOccurrence): Promise<void> {
   );
   // 快速连点时丢弃被中断的过期回调
   if (seq !== previewLocateSeq) return;
-  card.classList.add("is-preview-located");
-  clearTimeout(previewLocatedTimer);
-  previewLocatedTimer = setTimeout(() => card.classList.remove("is-preview-located"), 1200);
+  flashPreviewBlock(card);
   const label =
     ref.kind === "image"
       ? (imageRefs.value[ref.id]?.file_name ?? ref.id)
       : (promptRefs.value[ref.id]?.title ?? ref.id);
   jumpStatus.value = `已在预览中定位：${label}`;
+}
+
+async function locatePreviewLine(line: number): Promise<void> {
+  const preview = detailEl.value?.querySelector<HTMLElement>("[data-note-preview]");
+  if (!preview) return;
+  const blocks = previewLeafBlocks(preview);
+  const spans = blocks.map((el) => {
+    const startLine = Number(el.dataset.sourceLine);
+    const rawEnd = Number(el.dataset.sourceEndLine ?? el.dataset.sourceLine);
+    return {
+      startLine,
+      endLine: Number.isInteger(rawEnd) && rawEnd >= startLine ? rawEnd : startLine,
+    };
+  });
+  const index = findPreviewBlockForLine(spans, line);
+  if (index < 0) return;
+  const block = blocks[index];
+  const seq = ++previewLocateSeq;
+  const previewRect = preview.getBoundingClientRect();
+  const blockRect = block.getBoundingClientRect();
+  const inView = blockRect.top >= previewRect.top && blockRect.bottom <= previewRect.bottom;
+  if (!inView) {
+    const top = preview.scrollTop + blockRect.top - previewRect.top - preview.clientHeight / 3;
+    await runWithScrollSyncSuppressed("preview", () =>
+      scrollElementToAsync(preview, { top: Math.max(0, top), behavior: scrollBehavior() }),
+    );
+    // 快速连点时丢弃被中断的过期回调
+    if (seq !== previewLocateSeq) return;
+  }
+  flashPreviewBlock(block);
+  jumpStatus.value = `已在预览中定位：第 ${line} 行`;
+}
+
+/// 预览点击任意块 → 源码对应行短暂高亮并滚到可见；不改选区、不抢焦点、不联动预览。
+function onSelectLine({ line }: { line: number }): void {
+  if (!editing.value || editView.value !== "split") return;
+  const textarea = textareaEl.value;
+  const highlight = textarea?.parentElement?.querySelector<HTMLElement>(
+    "[data-note-source-highlight]",
+  );
+  if (!textarea || !highlight) return;
+  clearSourceLineLocated();
+  const target = highlight.querySelector<HTMLElement>(`.note-source-line[data-line="${line}"]`);
+  if (!target) return;
+  target.classList.add("is-source-line-located");
+  sourceLineLocatedTimer = setTimeout(() => {
+    target.classList.remove("is-source-line-located");
+    sourceLineLocatedTimer = undefined;
+  }, 1200);
+  const rect = target.getBoundingClientRect();
+  const taRect = textarea.getBoundingClientRect();
+  const inView = rect.top >= taRect.top && rect.bottom <= taRect.bottom;
+  if (!inView) {
+    const contentTop = rect.top - taRect.top + textarea.scrollTop;
+    const max = Math.max(0, textarea.scrollHeight - textarea.clientHeight);
+    const top = Math.min(max, Math.max(0, contentTop - textarea.clientHeight / 3));
+    markProgrammaticScroll("source");
+    textarea.scrollTop = top;
+  }
+  jumpStatus.value = `已在源码中定位：第 ${line} 行`;
+}
+
+function clearSourceLineLocated(): void {
+  if (sourceLineLocatedTimer) clearTimeout(sourceLineLocatedTimer);
+  sourceLineLocatedTimer = undefined;
+  const highlight = textareaEl.value?.parentElement?.querySelector<HTMLElement>(
+    "[data-note-source-highlight]",
+  );
+  highlight
+    ?.querySelectorAll<HTMLElement>(".note-source-line.is-source-line-located")
+    .forEach((el) => el.classList.remove("is-source-line-located"));
 }
 
 // —— 分栏双向滚动同步：滚动任一栏 → 另一栏按内容位置跟随（普通行 / 空行 / 引用块都对齐）——
@@ -1455,6 +1544,7 @@ onMounted(async () => {
 onUnmounted(() => {
   clearSearchHighlight();
   if (previewLocatedTimer) clearTimeout(previewLocatedTimer);
+  if (sourceLineLocatedTimer) clearTimeout(sourceLineLocatedTimer);
   void flushSave();
   if (saveTimer) clearTimeout(saveTimer);
   detailResizeObserver?.disconnect();
@@ -1917,7 +2007,7 @@ onUnmounted(() => {
                     aria-label="笔记内容"
                     @scroll="onSourceScroll"
                     @keydown="onSourceLineKeydown"
-                    @click="onSourceRefClick"
+                    @click="onSourceClick"
                   ></textarea>
                 </div>
                 <div
@@ -1941,6 +2031,7 @@ onUnmounted(() => {
                     @resize-image="openImageHeightPanel"
                     @reorder-ref="onReorderRef"
                     @select-ref="onSelectRef"
+                    @select-line="onSelectLine"
                     @missing="onMissing"
                   />
                 </div>
@@ -2261,6 +2352,16 @@ onUnmounted(() => {
   text-align: right;
   color: #6b7280;
   user-select: none;
+}
+
+/* 预览点击任意块定位到源码行：行底色 + 左侧蓝条 + 行号提亮，1200ms 后移除 */
+.note-source-highlight :deep(.note-source-line.is-source-line-located) {
+  background: rgb(96 165 250 / 0.18);
+  box-shadow: inset 2px 0 0 #60a5fa;
+}
+
+.note-source-highlight :deep(.note-source-line.is-source-line-located)::before {
+  color: #93c5fd;
 }
 
 .note-source-input {

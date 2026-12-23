@@ -4,6 +4,7 @@
  * Markdown 是事实源；排序只 emit 新顺序，由 NotePage 重写源码。
  */
 import { computed, nextTick, onBeforeUnmount, ref, watch } from "vue";
+import { lineFromBlockClick } from "../noteScrollSync";
 import {
   renderNoteMarkdown,
   type NoteImageRenderRef,
@@ -26,6 +27,7 @@ const emit = defineEmits<{
   (e: "resize-image", request: NoteImageResizeRequest): void;
   (e: "reorder-ref", payload: { from: number; to: number }): void;
   (e: "select-ref", payload: { index: number }): void;
+  (e: "select-line", payload: { line: number }): void;
   (e: "missing", message: string): void;
 }>();
 
@@ -403,7 +405,23 @@ function onClick(event: MouseEvent) {
     );
     return;
   }
-  if (target.closest("a")) event.preventDefault();
+  if (target.closest("a")) {
+    event.preventDefault();
+    return;
+  }
+  // 分栏：点击普通块（标题 / 段落 / 列表 / 引用 / 代码块…）→ 按点击纵坐标换算源码行，通知父级定位。
+  // 双击选词与拖选不触发；卡片 / 按钮分支已在前面处理。
+  if (!props.sourceLinked || event.detail > 1 || window.getSelection()?.toString()) return;
+  const block = target.closest<HTMLElement>("[data-source-line]");
+  if (!block) return;
+  const startLine = Number(block.dataset.sourceLine);
+  const rawEndLine = Number(block.dataset.sourceEndLine ?? block.dataset.sourceLine);
+  if (!Number.isInteger(startLine) || startLine < 1) return;
+  const endLine = Number.isInteger(rawEndLine) && rawEndLine >= startLine ? rawEndLine : startLine;
+  const rect = block.getBoundingClientRect();
+  emit("select-line", {
+    line: lineFromBlockClick(startLine, endLine, rect.top, rect.height, event.clientY),
+  });
 }
 </script>
 

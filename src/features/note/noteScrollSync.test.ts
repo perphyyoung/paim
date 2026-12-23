@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
   buildScrollSyncPoints,
+  findPreviewBlockForLine,
+  lineFromBlockClick,
   mapPreviewToSource,
   mapSourceToPreview,
   type ScrollSyncPair,
@@ -70,5 +72,39 @@ describe("分栏滚动同步映射", () => {
     );
     const ys = [0, 5, 10, 20, 30, 40, 60, 100].map((y) => mapSourceToPreview(points, y));
     for (let i = 1; i < ys.length; i++) expect(ys[i]).toBeGreaterThanOrEqual(ys[i - 1]);
+  });
+});
+
+describe("源码行 ↔ 预览块定位", () => {
+  const blocks = [
+    { startLine: 1, endLine: 2 },
+    { startLine: 5, endLine: 5 },
+    { startLine: 8, endLine: 10 },
+  ];
+
+  it("命中包含该行的块（含首尾边界）", () => {
+    expect(findPreviewBlockForLine(blocks, 1)).toBe(0);
+    expect(findPreviewBlockForLine(blocks, 2)).toBe(0);
+    expect(findPreviewBlockForLine(blocks, 5)).toBe(1);
+    expect(findPreviewBlockForLine(blocks, 9)).toBe(2);
+    expect(findPreviewBlockForLine(blocks, 10)).toBe(2);
+  });
+
+  it("空行 / 块外取下一块，首前取首块、尾后取末块", () => {
+    expect(findPreviewBlockForLine(blocks, 3)).toBe(1);
+    expect(findPreviewBlockForLine(blocks, 0)).toBe(0);
+    expect(findPreviewBlockForLine(blocks, 99)).toBe(2);
+    expect(findPreviewBlockForLine([], 3)).toBe(-1);
+  });
+
+  it("块内点击按纵向比例换算行号，越界与零高度钳制", () => {
+    expect(lineFromBlockClick(5, 5, 100, 30, 110)).toBe(5);
+    expect(lineFromBlockClick(8, 10, 0, 90, 0)).toBe(8);
+    expect(lineFromBlockClick(8, 10, 0, 90, 25)).toBe(8);
+    expect(lineFromBlockClick(8, 10, 0, 90, 50)).toBe(9);
+    expect(lineFromBlockClick(8, 10, 0, 90, 80)).toBe(10);
+    expect(lineFromBlockClick(8, 10, 0, 90, 999)).toBe(10);
+    expect(lineFromBlockClick(8, 10, 0, 0, 10)).toBe(8);
+    expect(lineFromBlockClick(8, 10, 0, 90, -50)).toBe(8);
   });
 });

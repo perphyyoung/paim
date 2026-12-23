@@ -93,3 +93,42 @@ export function mapSourceToPreview(points: readonly ScrollSyncPoint[], srcY: num
 export function mapPreviewToSource(points: readonly ScrollSyncPoint[], previewY: number): number {
   return mapAxis(points, previewY, "preview", "src");
 }
+
+export interface SourceLineSpan {
+  startLine: number;
+  endLine: number;
+}
+
+/**
+ * 源码行 → 预览叶子块下标：优先命中包含该行的块；
+ * 空行 / 块外时取下一块（尾后取上一块）；无块返回 -1。
+ * 传入的块需按源码顺序排列。
+ */
+export function findPreviewBlockForLine(blocks: readonly SourceLineSpan[], line: number): number {
+  if (blocks.length === 0) return -1;
+  for (let i = 0; i < blocks.length; i += 1) {
+    const block = blocks[i];
+    if (line >= block.startLine && line <= block.endLine) return i;
+    if (line < block.startLine) return i;
+  }
+  return blocks.length - 1;
+}
+
+/** 预览块内点击位置（clientY）→ 1-based 源码行号：按块内纵向比例映射，单行块直接返回起始行。 */
+export function lineFromBlockClick(
+  startLine: number,
+  endLine: number,
+  top: number,
+  height: number,
+  clientY: number,
+): number {
+  const first = Math.min(startLine, endLine);
+  const last = Math.max(startLine, endLine);
+  if (last <= first || !Number.isFinite(height) || height <= 0 || !Number.isFinite(clientY)) {
+    return first;
+  }
+  const count = last - first + 1;
+  const ratio = Math.min(1, Math.max(0, (clientY - top) / height));
+  const offset = Math.min(count - 1, Math.floor(ratio * count));
+  return first + offset;
+}

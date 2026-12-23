@@ -215,6 +215,7 @@ pnpm e2e --grep 上传  # 单个用例
 | 61 | 相似结果页左栏图像卡悬停原图：满 1s 显示并解码原图，Esc 只关预览不关结果页 | 相似结果页 |
 | 62 | 全局相似度索引任务层：App 级进度弹窗独立于设置面板，完成后显示结果与中止原因并可关闭；`runSimilarityIndex` 收尾统一关闭任务弹窗。假 embedding 无延迟，暂停 / 恢复只由后端命令口径保证，不做时序不稳定的 UI e2e | 相似度设置 + 全局任务层 |
 | 63 | 分栏双向滚动同步：源码滚到中段行首 → 预览跟随到对应段落块且顶部可见块行号匹配；预览滚到另一段块首 → 源码滚到对应行附近；源码滚回顶部预览归零（映射纯函数 `noteScrollSync.test.ts` 覆盖插值 / 互逆 / 空隙 / 单调） | 笔记详情 / 分栏 |
+| 64 | 分栏任意行点击定位：源码点中段某行 → 预览对应段落块带 `.is-preview-located` 且滚入预览视口、live region 播报「已在预览中定位：第 N 行」；预览点另一段块 → 源码对应行 `.note-source-line[data-line]` 带 `.is-source-line-located` 且滚入 textarea 视口、live region 播报「已在源码中定位：第 N 行」（纯函数 `findPreviewBlockForLine` / `lineFromBlockClick` 覆盖边界 / 空行 / 比例） | 笔记详情 / 分栏 |
 
 ## 约定（速查）
 
