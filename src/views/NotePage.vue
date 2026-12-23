@@ -42,6 +42,13 @@ import NoteSearchPanel from "@/features/note/components/NoteSearchPanel.vue";
 import SimilarSearchModal from "@/features/similarity/SimilarSearchModal.vue";
 import { buildNoteSourceHtml } from "@/features/note/noteSourceHighlight";
 import { caretLine, deleteLines, moveLines, selectionLines } from "@/features/note/noteLineOps";
+import {
+  buildScrollSyncPoints,
+  mapPreviewToSource,
+  mapSourceToPreview,
+  type ScrollSyncPair,
+  type ScrollSyncPoint,
+} from "@/features/note/noteScrollSync";
 import { findTextRanges, type NoteSearchJumpPayload } from "@/features/note/noteSearchHighlight";
 import {
   findPreviewHitRange,
@@ -240,7 +247,7 @@ async function jumpToSearchHit(payload: NoteSearchJumpPayload): Promise<void> {
     jumpStatus.value = "已打开笔记，但未找到可定位的正文位置";
     return;
   }
-  await scrollPreviewToRange(preview, range);
+  await runWithScrollSyncSuppressed("preview", () => scrollPreviewToRange(preview, range));
   if (my !== jumpSeq) return;
   currentHighlight = highlightPreviewRange(range);
   preview.focus({ preventScroll: true });
@@ -271,7 +278,10 @@ function syncSourceHighlight(textarea: HTMLTextAreaElement): void {
 }
 
 function onSourceScroll(event: Event): void {
-  syncSourceHighlight(event.currentTarget as HTMLTextAreaElement);
+  const textarea = event.currentTarget as HTMLTextAreaElement;
+  syncSourceHighlight(textarea);
+  if (suppressSourceScrollSync > 0) return;
+  syncPreviewFromSource(textarea);
 }
 
 function syncAllSourceHighlights(): void {
@@ -281,6 +291,7 @@ function syncAllSourceHighlights(): void {
 }
 
 watch(draftContent, async () => {
+  scrollSyncCache = null;
   await nextTick();
   syncAllSourceHighlights();
 });
@@ -711,6 +722,7 @@ function scrollTextareaToCaret(textarea: HTMLTextAreaElement, caret: number): vo
   const line = draftContent.value.slice(0, caret).split("\n").length - 1;
   const cssLineHeight = Number.parseFloat(getComputedStyle(textarea).lineHeight);
   const lineHeight = Number.isFinite(cssLineHeight) ? cssLineHeight : 22;
+  markProgrammaticScroll("source");
   textarea.scrollTop = Math.max(0, line * lineHeight + lineHeight + 16 - textarea.clientHeight);
 }
 
@@ -812,6 +824,7 @@ function scrollPreviewToInsertedRef(picked: NotePickerItem[], caret: number): vo
   const alignToBottom = () => {
     const previewRect = preview.getBoundingClientRect();
     const lastRect = lastCard.getBoundingClientRect();
+    markProgrammaticScroll("preview");
     preview.scrollTop += lastRect.bottom - previewRect.bottom + 16;
   };
   alignToBottom();
@@ -910,7 +923,9 @@ async function locatePreviewRef(ref: NoteRefOccurrence): Promise<void> {
     card.getBoundingClientRect().top -
     preview.getBoundingClientRect().top -
     preview.clientHeight / 3;
-  await scrollElementToAsync(preview, { top: Math.max(0, top), behavior: scrollBehavior() });
+  await runWithScrollSyncSuppressed("preview", () =>
+    scrollElementToAsync(preview, { top: Math.max(0, top), behavior: scrollBehavior() }),
+  );
   // 快速连点时丢弃被中断的过期回调
   if (seq !== previewLocateSeq) return;
   card.classList.add("is-preview-located");
@@ -921,6 +936,185 @@ async function locatePreviewRef(ref: NoteRefOccurrence): Promise<void> {
       ? (imageRefs.value[ref.id]?.file_name ?? ref.id)
       : (promptRefs.value[ref.id]?.title ?? ref.id);
   jumpStatus.value = `已在预览中定位：${label}`;
+}
+
+// —— 分栏双向滚动同步：滚动任一栏 → 另一栏按内容位置跟随（普通行 / 空行 / 引用块都对齐）——
+
+interface ScrollSyncCache {
+  textarea: HTMLTextAreaElement;
+  preview: HTMLElement;
+  highlight: HTMLElement;
+  content: string;
+  sourceHeight: number;
+  previewHeight: number;
+  points: ScrollSyncPoint[];
+}
+
+interface SourceLineRect {
+  top: number;
+  bottom: number;
+}
+
+let scrollSyncCache: ScrollSyncCache | null = null;
+let suppressSourceScrollSync = 0;
+let suppressPreviewScrollSync = 0;
+const SCROLL_SYNC_TOLERANCE = 1;
+
+/// 程序化滚动一侧时抑制该侧后续滚动事件触发反向同步；返回释放函数。
+function holdScrollSync(pane: "source" | "preview"): () => void {
+  if (pane === "source") suppressSourceScrollSync += 1;
+  else suppressPreviewScrollSync += 1;
+  let released = false;
+  return () => {
+    if (released) return;
+    released = true;
+    if (pane === "source") suppressSourceScrollSync = Math.max(0, suppressSourceScrollSync - 1);
+    else suppressPreviewScrollSync = Math.max(0, suppressPreviewScrollSync - 1);
+  };
+}
+
+/// 瞬时程序化写 scrollTop：两帧后再释放抑制（滚动事件在帧内派发，早于 rAF 回调）。
+function markProgrammaticScroll(pane: "source" | "preview"): void {
+  const release = holdScrollSync(pane);
+  requestAnimationFrame(() => requestAnimationFrame(release));
+}
+
+/// 平滑程序化滚动（搜索跳转 / 定位预览卡片）期间抑制反向同步，滚完后再释放。
+async function runWithScrollSyncSuppressed<T>(
+  pane: "source" | "preview",
+  action: () => Promise<T>,
+): Promise<T> {
+  const release = holdScrollSync(pane);
+  try {
+    return await action();
+  } finally {
+    requestAnimationFrame(() => requestAnimationFrame(release));
+  }
+}
+
+function collectSourceLineRects(highlight: HTMLElement): Map<number, SourceLineRect> {
+  const base = highlight.getBoundingClientRect();
+  const scroll = highlight.scrollTop;
+  const out = new Map<number, SourceLineRect>();
+  for (const el of highlight.querySelectorAll<HTMLElement>(".note-source-line")) {
+    const line = Number(el.dataset.line);
+    if (!Number.isInteger(line) || line < 1) continue;
+    const rect = el.getBoundingClientRect();
+    out.set(line, { top: rect.top - base.top + scroll, bottom: rect.bottom - base.top + scroll });
+  }
+  return out;
+}
+
+function collectPreviewScrollPairs(
+  preview: HTMLElement,
+  lines: Map<number, SourceLineRect>,
+): ScrollSyncPair[] {
+  const base = preview.getBoundingClientRect();
+  const scroll = preview.scrollTop;
+  // 只取叶子块，避免父块（ul / blockquote 等）与子块重复映射同一行区间
+  const leaves = Array.from(preview.querySelectorAll<HTMLElement>("[data-source-line]")).filter(
+    (el) => !el.querySelector("[data-source-line]"),
+  );
+  const pairs: ScrollSyncPair[] = [];
+  for (const el of leaves) {
+    const startLine = Number(el.dataset.sourceLine);
+    const rawEnd = Number(el.dataset.sourceEndLine ?? el.dataset.sourceLine);
+    if (!Number.isInteger(startLine) || startLine < 1) continue;
+    const start = lines.get(startLine);
+    if (!start) continue;
+    const endLine = Number.isInteger(rawEnd) && rawEnd >= startLine ? rawEnd : startLine;
+    const end = lines.get(endLine) ?? start;
+    const rect = el.getBoundingClientRect();
+    pairs.push({
+      srcTop: start.top,
+      srcBottom: end.bottom,
+      previewTop: rect.top - base.top + scroll,
+      previewBottom: rect.bottom - base.top + scroll,
+    });
+  }
+  return pairs;
+}
+
+function getScrollSyncContext(): {
+  textarea: HTMLTextAreaElement;
+  preview: HTMLElement;
+  highlight: HTMLElement;
+} | null {
+  if (!editing.value || editView.value !== "split") return null;
+  const textarea = textareaEl.value;
+  const preview = detailEl.value?.querySelector<HTMLElement>("[data-note-preview]");
+  const highlight = textarea?.parentElement?.querySelector<HTMLElement>(
+    "[data-note-source-highlight]",
+  );
+  if (!textarea || !preview || !highlight) return null;
+  return { textarea, preview, highlight };
+}
+
+function getScrollSyncPoints(): {
+  points: ScrollSyncPoint[];
+  textarea: HTMLTextAreaElement;
+  preview: HTMLElement;
+} | null {
+  const ctx = getScrollSyncContext();
+  if (!ctx) return null;
+  const { textarea, preview, highlight } = ctx;
+  const content = draftContent.value;
+  const sourceHeight = textarea.scrollHeight;
+  const previewHeight = preview.scrollHeight;
+  const cached = scrollSyncCache;
+  if (
+    cached &&
+    cached.textarea === textarea &&
+    cached.preview === preview &&
+    cached.highlight === highlight &&
+    cached.content === content &&
+    cached.sourceHeight === sourceHeight &&
+    cached.previewHeight === previewHeight
+  ) {
+    return cached.points.length ? { points: cached.points, textarea, preview } : null;
+  }
+  const lines = collectSourceLineRects(highlight);
+  const pairs = collectPreviewScrollPairs(preview, lines);
+  const points =
+    pairs.length === 0
+      ? []
+      : buildScrollSyncPoints(
+          pairs,
+          Math.max(0, sourceHeight - textarea.clientHeight),
+          Math.max(0, previewHeight - preview.clientHeight),
+        );
+  scrollSyncCache = { textarea, preview, highlight, content, sourceHeight, previewHeight, points };
+  return points.length ? { points, textarea, preview } : null;
+}
+
+function syncPreviewFromSource(textarea: HTMLTextAreaElement): void {
+  const ctx = getScrollSyncPoints();
+  if (!ctx || ctx.textarea !== textarea) return;
+  const { points, preview } = ctx;
+  const previewMax = Math.max(0, preview.scrollHeight - preview.clientHeight);
+  const target = Math.min(previewMax, Math.max(0, mapSourceToPreview(points, textarea.scrollTop)));
+  if (Math.abs(preview.scrollTop - target) < SCROLL_SYNC_TOLERANCE) return;
+  markProgrammaticScroll("preview");
+  preview.scrollTop = target;
+}
+
+function syncSourceFromPreview(preview: HTMLElement): void {
+  const ctx = getScrollSyncPoints();
+  if (!ctx || ctx.preview !== preview) return;
+  const { points, textarea } = ctx;
+  const sourceMax = Math.max(0, textarea.scrollHeight - textarea.clientHeight);
+  const target = Math.min(sourceMax, Math.max(0, mapPreviewToSource(points, preview.scrollTop)));
+  if (Math.abs(textarea.scrollTop - target) < SCROLL_SYNC_TOLERANCE) return;
+  markProgrammaticScroll("source");
+  textarea.scrollTop = target;
+}
+
+function onPreviewScroll(event: Event): void {
+  const preview = event.currentTarget as HTMLElement;
+  if (suppressPreviewScrollSync > 0) return;
+  // 拖拽排序时 NoteMarkdownView 会自动滚动预览，不联动源码
+  if (preview.querySelector(".note-md.is-reordering")) return;
+  syncSourceFromPreview(preview);
 }
 
 function onMissing(message: string) {
@@ -1732,6 +1926,7 @@ onUnmounted(() => {
                   data-note-preview
                   tabindex="0"
                   aria-keyshortcuts="Control+A Meta+A"
+                  @scroll="onPreviewScroll"
                   class="note-scroll h-full min-h-0 min-w-0 w-full overflow-y-auto border-l border-gray-700 bg-transparent p-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-500"
                 >
                   <NoteMarkdownView

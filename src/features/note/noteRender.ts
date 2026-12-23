@@ -58,6 +58,34 @@ const md = new MarkdownIt({
   breaks: true,
 });
 
+// 源码行锚点：块级元素输出 1-based 源码起止行（物理行，含空行），供分栏双向滚动同步对齐。
+const defaultRenderToken = md.renderer.renderToken.bind(md.renderer);
+md.renderer.renderToken = (tokens, idx, options) => {
+  const token = tokens[idx];
+  if (token.map && token.nesting !== -1) {
+    token.attrSet("data-source-line", String(token.map[0] + 1));
+    token.attrSet("data-source-end-line", String(token.map[1]));
+  }
+  return defaultRenderToken(tokens, idx, options);
+};
+
+/// fence / code_block 走自定义渲染规则，不读 attrs，直接在首个标签上补行号属性。
+function withSourceLineAttrs(token: Token, html: string): string {
+  if (!token.map) return html;
+  return html.replace(
+    /^<([a-zA-Z][\w-]*)/,
+    `<$1 data-source-line="${token.map[0] + 1}" data-source-end-line="${token.map[1]}"`,
+  );
+}
+
+const defaultFenceRule = md.renderer.rules.fence!;
+md.renderer.rules.fence = (tokens, idx, options, env, self) =>
+  withSourceLineAttrs(tokens[idx], defaultFenceRule(tokens, idx, options, env, self));
+
+const defaultCodeBlockRule = md.renderer.rules.code_block!;
+md.renderer.rules.code_block = (tokens, idx, options, env, self) =>
+  withSourceLineAttrs(tokens[idx], defaultCodeBlockRule(tokens, idx, options, env, self));
+
 function escapeHtml(text: string): string {
   return text.replace(/[&<>"']/g, (ch) => {
     switch (ch) {
@@ -236,6 +264,8 @@ export function renderNoteMarkdown(content: string, env: NoteRenderEnv): string 
         "data-note-ref-drag",
         "data-note-locate-ref",
         "data-note-invalid-ref",
+        "data-source-line",
+        "data-source-end-line",
         "loading",
         "decoding",
       ],
